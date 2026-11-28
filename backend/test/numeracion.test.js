@@ -64,6 +64,8 @@ describe('numeración de cajas y ventas por negocio', () => {
   });
 
   test('la anulación nombra la venta por su número', async () => {
+    // Solo hay movimiento de anulación si la venta descontó stock.
+    await api.request('PUT', libreria('/settings'), { token: adminB, body: { control_stock: true } });
     const venta = await venderUno(adminB);
     assert.equal(venta.numero, 2);
     const res = await api.request('POST', libreria(`/sales/${venta.id}/cancel`), { token: adminB });

@@ -11,6 +11,7 @@ import userRoutes from './routes/users.js';
 import productRoutes from './routes/products.js';
 import salesRoutes from './routes/sales.js';
 import cashRoutes from './routes/cash.js';
+import settingsRoutes from './routes/settings.js';
 import dashboardRoutes from './routes/dashboard.js';
 import backupRoutes from './routes/backup.js';
 import suscripcionRoutes from './routes/suscripcion.js';
@@ -44,6 +45,7 @@ moduleRouter.use('/dashboard', dashboardRoutes);
 moduleRouter.use('/products', productRoutes);
 moduleRouter.use('/sales', salesRoutes);
 moduleRouter.use('/cash', cashRoutes);
+moduleRouter.use('/settings', settingsRoutes);
 app.use('/api/modules/:module', moduleRouter);
 
 app.use('/api', (_req, _res, next) => next(new HttpError(404, 'Ruta no encontrada')));

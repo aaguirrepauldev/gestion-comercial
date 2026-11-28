@@ -34,7 +34,9 @@ function parseCuenta(body, current = {}) {
 
   if (!nombre) throw new HttpError(400, 'Poné un nombre para reconocer la cuenta (ej.: Mercado Pago, Banco Nación)');
   if (nombre.length > 60) throw new HttpError(400, 'El nombre puede tener hasta 60 caracteres');
+  // Cada cuenta se identifica por una sola cosa: su alias o su CBU/CVU.
   if (!alias && !cbu) throw new HttpError(400, 'Cargá el alias o el CBU/CVU de la cuenta');
+  if (alias && cbu) throw new HttpError(400, 'Cargá el alias o el CBU/CVU, no los dos');
   if (alias && !ALIAS_RE.test(alias)) {
     throw new HttpError(400, 'El alias tiene que tener de 6 a 20 caracteres: letras, números, puntos o guiones');
   }

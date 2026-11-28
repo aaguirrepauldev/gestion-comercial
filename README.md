@@ -96,6 +96,7 @@ Los tres primeros son del "Negocio de ejemplo", activo por 30 días.
 - **Ventas (POS)**: búsqueda de productos, ticket con cantidades editables (decimales para kg), 4 medios de pago, valida stock y requiere caja abierta. Listado de ventas del día con detalle. Anulación (solo admin, y solo si la caja sigue abierta) que repone stock.
 - **Stock**: alta/edición/desactivación de productos (admin), ingresos de mercadería, egresos por merma/vencimiento, ajuste por recuento (admin), alerta de stock mínimo e historial de movimientos (kardex). **Importar CSV** (admin): carga masiva del catálogo con plantilla descargable y vista previa que valida cada fila antes de importar; si el código ya existe actualiza los datos del producto sin tocar su stock.
 - **Caja**: apertura con monto inicial, ingresos/retiros de efectivo, resumen por medio de pago, cierre con efectivo contado y cálculo de diferencia, historial de cierres con detalle.
+- **Cuentas para transferencias** (admin): alias y CBU/CVU del negocio (Mercado Pago, bancos…). Al cobrar con transferencia el vendedor elige en un desplegable la cuenta que recibió la plata; la venta la guarda y se ve en el listado, el comprobante y la caja (transferencias por cuenta). Las cuentas se editan o se dan de baja, no se borran, y las ventas viejas conservan el nombre que tenían. Si el negocio no cargó ninguna, se cobra igual sin elegir.
 - **Usuarios** (admin): alta, edición, roles (`admin` / `vendedor`), módulos habilitados, desactivación y cambio de contraseña. Solo los del propio negocio.
 - **Mi suscripción** (admin): estado, vencimiento, datos para transferir y pagos registrados.
 - **Plataforma** (superadmin): negocios, alta manual, registrar pagos, suspender/reactivar, usuarios de cada negocio y blanqueo de claves, copia de la base.
@@ -129,6 +130,7 @@ GET  /api/auth/me                        (user.negocio trae estado, vence_el, di
 GET  /api/auth/registro                  → { habilitado, dias_prueba }
 POST /api/auth/registro                  { negocio, modules, contacto, name, username, password } → { token, user }
 GET|POST /api/users        PUT /api/users/:id                       (admin, de su negocio)
+GET  /api/cuentas?all=1    POST /api/cuentas    PUT /api/cuentas/:id   { nombre, alias, cbu, active } (escribir: admin)
 GET  /api/suscripcion                                               (estado, datos de transferencia, pagos)
 
 /api/plataforma/...                                                 (superadmin)
@@ -144,7 +146,7 @@ GET  /api/backup                                                    (superadmin)
   POST products/import              { rows: [{ code, name, category, unit, cost, price, stock, min_stock }], dry_run }
   GET  products/movements?product_id=&limit=
   GET  sales?date=YYYY-MM-DD | ?session_id=      GET sales/:id
-  POST sales                        { items: [{ product_id, qty }], payment_method }
+  POST sales                        { items: [{ product_id, qty }], payment_method, cuenta_id (con transferencia) }
   POST sales/:id/cancel                                             (admin)
   GET  cash/current   GET cash/history   GET cash/:id
   POST cash/open { opening_amount }   POST cash/movements { type, amount, description }

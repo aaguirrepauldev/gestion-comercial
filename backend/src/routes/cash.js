@@ -30,6 +30,15 @@ export function sessionSummary(id) {
        GROUP BY payment_method ORDER BY total DESC`
     )
     .all(id);
+  // Las transferencias, separadas por la cuenta que las recibió (para controlar contra cada banco o billetera).
+  const transfersByAccount = db
+    .prepare(
+      `SELECT cuenta_id, COALESCE(cuenta_nombre, 'Sin cuenta indicada') AS cuenta_nombre,
+         COUNT(*) AS count, ROUND(SUM(total), 2) AS total
+       FROM sales WHERE session_id = ? AND status = 'completada' AND payment_method = 'transferencia'
+       GROUP BY cuenta_id, cuenta_nombre ORDER BY total DESC`
+    )
+    .all(id);
   const { cancelled } = db
     .prepare("SELECT COUNT(*) AS cancelled FROM sales WHERE session_id = ? AND status = 'anulada'")
     .get(id);
@@ -48,6 +57,7 @@ export function sessionSummary(id) {
   return {
     ...session,
     sales_by_method: salesByMethod,
+    transfers_by_account: transfersByAccount,
     sales_total: sum(salesByMethod, (s) => s.total),
     sales_count: salesByMethod.reduce((acc, s) => acc + s.count, 0),
     cancelled_count: cancelled,

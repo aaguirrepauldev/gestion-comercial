@@ -58,6 +58,7 @@ export default function Receipt({ module, sale, onDone }) {
         <span>Pago</span>
         <span>{PAYMENT_METHODS[sale.payment_method]}</span>
       </div>
+      {sale.cuenta_nombre && <div>Cuenta: {sale.cuenta_nombre}</div>}
       {sale.status === 'anulada' && <div className="receipt-center receipt-total">*** VENTA ANULADA ***</div>}
       <hr />
       <div className="receipt-center">

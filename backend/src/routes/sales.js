@@ -5,6 +5,7 @@ import { PAYMENT_METHODS } from '../config.js';
 import { HttpError, normalizeQty, round2, round3 } from '../util.js';
 import { getOpenSession } from './cash.js';
 import { getModuleSettings } from '../settings.js';
+import { cuentaLabel, getCuenta, hasActiveCuentas } from './cuentas.js';
 
 const router = Router({ mergeParams: true });
 
@@ -52,9 +53,21 @@ router.get('/:id', (req, res) => res.json(getSale(req, req.params.id)));
 
 router.post('/', (req, res) => {
   const { module } = req.params;
-  const { items, payment_method } = req.body ?? {};
+  const { items, payment_method, cuenta_id } = req.body ?? {};
   if (!Array.isArray(items) || items.length === 0) throw new HttpError(400, 'La venta no tiene productos');
   if (!PAYMENT_METHODS.includes(payment_method)) throw new HttpError(400, 'Medio de pago inválido');
+
+  // Con transferencia se guarda en qué cuenta del negocio entró la plata. Si el negocio todavía no cargó
+  // ninguna cuenta, se puede cobrar igual sin elegirla.
+  let cuenta = null;
+  if (payment_method === 'transferencia') {
+    if (cuenta_id !== undefined && cuenta_id !== null && cuenta_id !== '') {
+      cuenta = getCuenta(req.negocioId, cuenta_id);
+      if (!cuenta || !cuenta.active) throw new HttpError(400, 'La cuenta elegida no existe o está dada de baja');
+    } else if (hasActiveCuentas(req.negocioId)) {
+      throw new HttpError(400, 'Elegí la cuenta que recibió la transferencia');
+    }
+  }
   const session = getOpenSession(req.negocioId, module);
   if (!session) throw new HttpError(409, 'La caja está cerrada. Abrí la caja antes de vender.');
 
@@ -88,11 +101,14 @@ router.post('/', (req, res) => {
     const id = Number(
       db
         .prepare(
-          `INSERT INTO sales (negocio_id, module, numero, session_id, user_id, total, payment_method, created_at)
-           SELECT ?1, ?2, COALESCE(MAX(numero), 0) + 1, ?3, ?4, ?5, ?6, now_local()
+          `INSERT INTO sales (negocio_id, module, numero, session_id, user_id, total, payment_method, cuenta_id, cuenta_nombre, created_at)
+           SELECT ?1, ?2, COALESCE(MAX(numero), 0) + 1, ?3, ?4, ?5, ?6, ?7, ?8, now_local()
            FROM sales WHERE negocio_id = ?1 AND module = ?2`
         )
-        .run(req.negocioId, module, session.id, req.user.id, total, payment_method).lastInsertRowid
+        .run(
+          req.negocioId, module, session.id, req.user.id, total, payment_method,
+          cuenta?.id ?? null, cuenta ? cuentaLabel(cuenta) : null
+        ).lastInsertRowid
     );
     const insertItem = db.prepare(
       `INSERT INTO sale_items (sale_id, product_id, product_name, unit, qty, unit_price, subtotal)

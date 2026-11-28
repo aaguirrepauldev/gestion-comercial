@@ -307,4 +307,25 @@ export const migrations = [
       );
       `),
   },
+  {
+    // Cuentas del negocio que reciben transferencias (CBU/CVU y alias). Al cobrar con transferencia el
+    // vendedor elige en cuál entró la plata; la venta guarda la cuenta y una copia de su nombre, para que
+    // el historial no cambie si después se edita o se da de baja la cuenta.
+    name: 'cuentas para transferencias y cuenta de cada venta',
+    up: (db) =>
+      db.exec(`
+      CREATE TABLE cuentas_transferencia (
+        id         INTEGER PRIMARY KEY AUTOINCREMENT,
+        negocio_id INTEGER NOT NULL REFERENCES negocios(id) ON DELETE CASCADE,
+        nombre     TEXT NOT NULL,
+        alias      TEXT,
+        cbu        TEXT,
+        active     INTEGER NOT NULL DEFAULT 1,
+        created_at TEXT NOT NULL
+      );
+      CREATE INDEX ix_cuentas_transferencia_negocio ON cuentas_transferencia(negocio_id);
+      ALTER TABLE sales ADD COLUMN cuenta_id INTEGER REFERENCES cuentas_transferencia(id);
+      ALTER TABLE sales ADD COLUMN cuenta_nombre TEXT;
+      `),
+  },
 ];

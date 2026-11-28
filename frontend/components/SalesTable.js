@@ -1,7 +1,6 @@
 'use client';
 
-import { PAYMENT_METHODS } from '@/lib/constants';
-import { money, time } from '@/lib/format';
+import { money, paymentLabel, time } from '@/lib/format';
 
 export default function SalesTable({ sales, onSelect }) {
   if (sales.length === 0) return <p className="muted">No hay ventas.</p>;
@@ -24,7 +23,7 @@ export default function SalesTable({ sales, onSelect }) {
             <td>{s.numero}</td>
             <td>{time(s.created_at)}</td>
             <td>{s.user_name}</td>
-            <td>{PAYMENT_METHODS[s.payment_method]}</td>
+            <td>{paymentLabel(s)}</td>
             <td className="num">{s.items_count}</td>
             <td className="num">{money(s.total)}</td>
             <td>

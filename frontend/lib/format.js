@@ -1,3 +1,5 @@
+import { PAYMENT_METHODS } from '@/lib/constants';
+
 const currency = new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS' });
 
 export const money = (n) => currency.format(n ?? 0);
@@ -16,3 +18,9 @@ export const shortDay = (day) =>
 
 // 'YYYY-MM-DD' → '25/11/2026'
 export const day = (s) => (s ? s.slice(0, 10).split('-').reverse().join('/') : '—');
+
+// Medio de pago de una venta, con la cuenta que recibió la transferencia si se indicó.
+export function paymentLabel(sale) {
+  const label = PAYMENT_METHODS[sale.payment_method] ?? sale.payment_method;
+  return sale.cuenta_nombre ? `${label} · ${sale.cuenta_nombre}` : label;
+}

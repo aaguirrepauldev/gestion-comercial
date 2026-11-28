@@ -3,10 +3,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
-import { moduleApi } from '@/lib/api';
+import { api, moduleApi } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { PAYMENT_METHODS } from '@/lib/constants';
-import { money, qty, time } from '@/lib/format';
+import { money, paymentLabel, qty, time } from '@/lib/format';
 import { useLoad } from '@/lib/useLoad';
 import Modal from '@/components/Modal';
 import { useDialog } from '@/components/ConfirmDialog';
@@ -21,12 +21,14 @@ export default function VentasPage() {
   const cash = useLoad(() => moduleApi(module, '/cash/current'), [module]);
   const sales = useLoad(() => moduleApi(module, '/sales'), [module]);
   const settings = useLoad(() => moduleApi(module, '/settings'), [module]);
+  const cuentas = useLoad(() => api('/cuentas'), []);
   const controlStock = Boolean(settings.data?.control_stock);
   const [savingSetting, setSavingSetting] = useState(false);
 
   const [search, setSearch] = useState('');
   const [cart, setCart] = useState([]); // [{ product, qty: string }]
   const [payment, setPayment] = useState('efectivo');
+  const [cuentaId, setCuentaId] = useState(''); // cuenta que recibió la transferencia
   const [message, setMessage] = useState(null);
   const [busy, setBusy] = useState(false);
   const [detail, setDetail] = useState(null);
@@ -73,6 +75,13 @@ export default function VentasPage() {
   });
   const total = lines.reduce((acc, l) => acc + l.subtotal, 0);
 
+  // Con transferencia, el vendedor elige la cuenta que recibió el pago (si el negocio cargó alguna).
+  const cuentasActivas = cuentas.data ?? [];
+  const pideCuenta = payment === 'transferencia' && cuentasActivas.length > 0;
+  const unicaCuenta = cuentasActivas.length === 1 ? String(cuentasActivas[0].id) : '';
+  const cuentaElegida = pideCuenta ? cuentaId || unicaCuenta : '';
+  const faltaCuenta = pideCuenta && !cuentaElegida;
+
   function addToCart(product) {
     setMessage(null);
     // Los productos por kg se agregan sin cantidad y con el foco en el peso, en lugar de sumar 1 kg.
@@ -99,15 +108,23 @@ export default function VentasPage() {
     try {
       const sale = await moduleApi(module, '/sales', {
         method: 'POST',
-        body: { payment_method: payment, items: lines.map((l) => ({ product_id: l.product.id, qty: l.n })) },
+        body: {
+          payment_method: payment,
+          ...(cuentaElegida && { cuenta_id: Number(cuentaElegida) }),
+          items: lines.map((l) => ({ product_id: l.product.id, qty: l.n })),
+        },
       });
       setCart([]);
+      // Cada transferencia pide elegir la cuenta de nuevo, para no anotarla en la equivocada.
+      setCuentaId('');
       setMessage({ type: 'ok', text: `Venta #${sale.numero} registrada por ${money(sale.total)}`, sale });
       if (autoPrint) setPrinting(sale);
       products.reload();
       sales.reload();
     } catch (err) {
       setMessage({ type: 'error', text: err.message });
+      // Si dieron de baja una cuenta mientras tanto, se actualiza la lista.
+      if (payment === 'transferencia') cuentas.reload();
     } finally {
       setBusy(false);
     }
@@ -268,6 +285,27 @@ export default function VentasPage() {
             ))}
           </div>
 
+          {pideCuenta && (
+            <label className="cuenta-select">
+              Cuenta que recibió la transferencia
+              <select value={cuentaElegida} onChange={(e) => setCuentaId(e.target.value)}>
+                {!unicaCuenta && <option value="">Elegí la cuenta…</option>}
+                {cuentasActivas.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.nombre}
+                    {c.alias ? ` · ${c.alias}` : c.cbu ? ` · CBU …${c.cbu.slice(-4)}` : ''}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          {payment === 'transferencia' && cuentas.data?.length === 0 && user.role === 'admin' && (
+            <p className="small muted">
+              Podés cargar tus alias y CBU en <Link href="/cuentas">Cuentas</Link> para elegir en cuál entró cada
+              transferencia.
+            </p>
+          )}
+
           {message && (
             <div className={`alert ${message.type} alert-row`}>
               <span>{message.text}</span>
@@ -281,7 +319,7 @@ export default function VentasPage() {
 
           <button
             className="btn primary block lg"
-            disabled={busy || lines.length === 0 || invalid || cashClosed}
+            disabled={busy || lines.length === 0 || invalid || cashClosed || faltaCuenta}
             onClick={checkout}
           >
             {busy ? 'Procesando…' : `Cobrar ${money(total)}`}
@@ -290,6 +328,7 @@ export default function VentasPage() {
             <input type="checkbox" checked={autoPrint} onChange={(e) => toggleAutoPrint(e.target.checked)} /> Imprimir
             comprobante al cobrar
           </label>
+          {faltaCuenta && lines.length > 0 && <p className="small danger">Elegí la cuenta que recibió la transferencia.</p>}
           {missingWeight ? (
             <p className="small danger">Ingresá el peso en gramos de los productos por kg.</p>
           ) : (
@@ -306,7 +345,7 @@ export default function VentasPage() {
       {detail && (
         <Modal title={`Venta #${detail.numero}`} onClose={() => setDetail(null)}>
           <p className="muted">
-            {time(detail.created_at)} · {detail.user_name} · {PAYMENT_METHODS[detail.payment_method]}
+            {time(detail.created_at)} · {detail.user_name} · {paymentLabel(detail)}
             {detail.status === 'anulada' && <span className="badge danger"> Anulada por {detail.cancelled_by_name}</span>}
           </p>
           <table>

@@ -154,6 +154,19 @@ function Summary({ session }) {
         <span>{money(session.sales_total)}</span>
       </div>
       {session.cancelled_count > 0 && <p className="small muted">{session.cancelled_count} venta(s) anulada(s)</p>}
+      {session.transfers_by_account?.length > 0 && (
+        <>
+          <h3>Transferencias por cuenta</h3>
+          {session.transfers_by_account.map((t) => (
+            <div className="summary-row" key={`${t.cuenta_id}-${t.cuenta_nombre}`}>
+              <span>
+                {t.cuenta_nombre} <span className="muted small">({t.count})</span>
+              </span>
+              <span>{money(t.total)}</span>
+            </div>
+          ))}
+        </>
+      )}
     </div>
   );
 }

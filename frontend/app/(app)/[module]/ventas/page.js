@@ -8,6 +8,7 @@ import { useAuth } from '@/lib/auth';
 import { PAYMENT_METHODS } from '@/lib/constants';
 import { money, paymentLabel, qty, time } from '@/lib/format';
 import { useLoad } from '@/lib/useLoad';
+import { loadTicket, saveTicket, ticketKey } from '@/lib/ticket';
 import Modal from '@/components/Modal';
 import { useDialog } from '@/components/ConfirmDialog';
 import Receipt from '@/components/Receipt';
@@ -26,9 +27,12 @@ export default function VentasPage() {
   const [savingSetting, setSavingSetting] = useState(false);
 
   const [search, setSearch] = useState('');
-  const [cart, setCart] = useState([]); // [{ product, qty: string }]
-  const [payment, setPayment] = useState('efectivo');
-  const [cuentaId, setCuentaId] = useState(''); // cuenta que recibió la transferencia
+  // El ticket en curso se recupera del navegador: no se pierde al ir a otra sección y volver.
+  const storageKey = ticketKey(user, module);
+  const [saved] = useState(() => loadTicket(storageKey));
+  const [cart, setCart] = useState(saved.cart); // [{ product, qty: string }]
+  const [payment, setPayment] = useState(saved.payment);
+  const [cuentaId, setCuentaId] = useState(saved.cuentaId); // cuenta que recibió la transferencia
   const [message, setMessage] = useState(null);
   const [busy, setBusy] = useState(false);
   const [detail, setDetail] = useState(null);
@@ -37,6 +41,36 @@ export default function VentasPage() {
   const [printing, setPrinting] = useState(null); // venta cuyo comprobante se está imprimiendo
   const [autoPrint, setAutoPrint] = useState(true);
   const stopPrinting = useCallback(() => setPrinting(null), []);
+
+  // Guarda el ticket en cada cambio (al cobrar o vaciarlo queda borrado).
+  useEffect(() => {
+    saveTicket(storageKey, { cart, payment, cuentaId });
+  }, [storageKey, cart, payment, cuentaId]);
+
+  // Si se cobra o se cambia el ticket en otra pestaña del navegador, esta lo sigue (evita cobrarlo dos veces).
+  useEffect(() => {
+    const onStorage = (e) => {
+      if (e.key !== storageKey) return;
+      const t = loadTicket(storageKey);
+      setCart(t.cart);
+      setPayment(t.payment);
+      setCuentaId(t.cuentaId);
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, [storageKey]);
+
+  // Al llegar los productos, las líneas guardadas toman el precio y los datos actuales; las de productos
+  // que ya no están (dados de baja) se sacan del ticket.
+  useEffect(() => {
+    if (!products.data) return;
+    const byId = new Map(products.data.map((p) => [p.id, p]));
+    setCart((c) => {
+      const next = c.filter((l) => byId.has(l.product.id)).map((l) => ({ ...l, product: byId.get(l.product.id) }));
+      const same = next.length === c.length && next.every((l, i) => l.product === c[i].product);
+      return same ? c : next;
+    });
+  }, [products.data]);
 
   // Recuerda en este equipo si se imprime el comprobante al cobrar.
   useEffect(() => {
@@ -101,6 +135,19 @@ export default function VentasPage() {
 
   const updateQty = (id, value) => setCart((c) => c.map((l) => (l.product.id === id ? { ...l, qty: value } : l)));
   const removeLine = (id) => setCart((c) => c.filter((l) => l.product.id !== id));
+
+  async function clearCart() {
+    const ok = await dialog.confirm({
+      title: '¿Vaciar el ticket?',
+      message: 'Se sacan todos los productos del ticket en curso.',
+      confirmLabel: 'Vaciar',
+      danger: true,
+    });
+    if (!ok) return;
+    setCart([]);
+    setCuentaId('');
+    setMessage(null);
+  }
 
   async function checkout() {
     setBusy(true);
@@ -230,7 +277,14 @@ export default function VentasPage() {
         </div>
 
         <div className="card cart">
-          <h2>Ticket</h2>
+          <div className="cart-header">
+            <h2>Ticket</h2>
+            {cart.length > 0 && (
+              <button className="btn ghost small" onClick={clearCart}>
+                Vaciar
+              </button>
+            )}
+          </div>
           <div className="cart-items">
             {lines.length === 0 ? (
               <p className="muted">Seleccioná productos para agregarlos.</p>

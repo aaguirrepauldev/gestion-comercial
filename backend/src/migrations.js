@@ -287,4 +287,10 @@ export const migrations = [
       `);
     },
   },
+  {
+    // Productos que se venden sin llevar la cuenta de existencias (p. ej. el pollo en la avícola):
+    // no se valida ni se descuenta stock al vender y no aparecen en las alertas de stock bajo.
+    name: 'productos: controlar stock opcional',
+    up: (db) => db.exec('ALTER TABLE products ADD COLUMN track_stock INTEGER NOT NULL DEFAULT 1'),
+  },
 ];

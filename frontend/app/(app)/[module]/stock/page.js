@@ -12,7 +12,7 @@ import { useLoad } from '@/lib/useLoad';
 import Modal from '@/components/Modal';
 import { useDialog } from '@/components/ConfirmDialog';
 
-const EMPTY_PRODUCT = { code: '', name: '', category: '', unit: 'unidad', cost: '', price: '', stock: '', min_stock: '' };
+const EMPTY_PRODUCT = { code: '', name: '', category: '', unit: 'unidad', cost: '', price: '', stock: '', min_stock: '', track_stock: 1 };
 
 export default function StockPage() {
   const dialog = useDialog();
@@ -119,10 +119,18 @@ export default function StockPage() {
                 <td className="muted">{p.category}</td>
                 {isAdmin && <td className="num">{money(p.cost)}</td>}
                 <td className="num">{money(p.price)}</td>
-                <td className={`num ${p.stock <= p.min_stock ? 'danger strong' : ''}`}>{qty(p.stock, p.unit)}</td>
-                <td className="num muted">{qty(p.min_stock, p.unit)}</td>
+                {p.track_stock ? (
+                  <>
+                    <td className={`num ${p.stock <= p.min_stock ? 'danger strong' : ''}`}>{qty(p.stock, p.unit)}</td>
+                    <td className="num muted">{qty(p.min_stock, p.unit)}</td>
+                  </>
+                ) : (
+                  <td className="num muted" colSpan={2}>
+                    No controla stock
+                  </td>
+                )}
                 <td className="actions">
-                  {p.active ? (
+                  {p.active && p.track_stock ? (
                     <button className="btn outline small" onClick={() => setMoving(p)}>
                       Movimiento
                     </button>
@@ -249,10 +257,20 @@ function ProductForm({ module, product, onClose, onSaved }) {
             <option value="kg">Por kilo (kg)</option>
           </select>
         </label>
-        <label>
-          Stock mínimo
-          <input type="number" step="any" min="0" value={form.min_stock} onChange={set('min_stock')} />
+        <label className="span-2 check">
+          <input
+            type="checkbox"
+            checked={Boolean(form.track_stock)}
+            onChange={(e) => setForm({ ...form, track_stock: e.target.checked ? 1 : 0 })}
+          />{' '}
+          Controlar stock (desmarcalo si este producto se vende sin contar existencias, por ejemplo el pollo)
         </label>
+        {Boolean(form.track_stock) && (
+          <label>
+            Stock mínimo
+            <input type="number" step="any" min="0" value={form.min_stock} onChange={set('min_stock')} />
+          </label>
+        )}
         <label>
           Costo
           <input type="number" step="0.01" min="0" value={form.cost} onChange={set('cost')} />
@@ -261,7 +279,7 @@ function ProductForm({ module, product, onClose, onSaved }) {
           Precio de venta {form.unit === 'kg' && '(por kg)'}
           <input type="number" step="0.01" min="0" value={form.price} onChange={set('price')} required />
         </label>
-        {isNew && (
+        {isNew && Boolean(form.track_stock) && (
           <label>
             Stock inicial
             <input type="number" step="any" min="0" value={form.stock} onChange={set('stock')} />

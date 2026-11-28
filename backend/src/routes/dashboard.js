@@ -44,14 +44,15 @@ router.get('/', (req, res) => {
   const lowStock = db
     .prepare(
       `SELECT id, name, unit, stock, min_stock FROM products
-       WHERE negocio_id = ? AND module = ? AND active = 1 AND stock <= min_stock ORDER BY stock / NULLIF(min_stock, 0)`
+       WHERE negocio_id = ? AND module = ? AND active = 1 AND track_stock = 1 AND stock <= min_stock ORDER BY stock / NULLIF(min_stock, 0)`
     )
     .all(neg, module);
 
   const inventory = db
     .prepare(
-      `SELECT COUNT(*) AS products, ROUND(COALESCE(SUM(stock * cost), 0), 2) AS cost_value,
-         ROUND(COALESCE(SUM(stock * price), 0), 2) AS retail_value
+      `SELECT COUNT(*) AS products,
+         ROUND(COALESCE(SUM(CASE WHEN track_stock = 1 THEN stock * cost END), 0), 2) AS cost_value,
+         ROUND(COALESCE(SUM(CASE WHEN track_stock = 1 THEN stock * price END), 0), 2) AS retail_value
        FROM products WHERE negocio_id = ? AND module = ? AND active = 1`
     )
     .get(neg, module);

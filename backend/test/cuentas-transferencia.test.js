@@ -38,6 +38,11 @@ describe('cuentas para transferencias', () => {
     assert.equal((await api.request('POST', '/cuentas', { token: admin, body: { nombre: 'X' } })).status, 400);
     assert.equal((await api.request('POST', '/cuentas', { token: admin, body: { nombre: 'X', cbu: '123' } })).status, 400);
     assert.equal((await api.request('POST', '/cuentas', { token: admin, body: { nombre: 'X', alias: 'a b' } })).status, 400);
+    const ambos = await api.request('POST', '/cuentas', {
+      token: admin,
+      body: { nombre: 'X', alias: 'negocio.x', cbu: '0110599520000012345678' },
+    });
+    assert.equal(ambos.status, 400);
 
     const res = await api.request('POST', '/cuentas', { token: admin, body });
     assert.equal(res.status, 201);
@@ -79,6 +84,19 @@ describe('cuentas para transferencias', () => {
     assert.deepEqual(porCuenta, { 'Mercado Pago · negocio.mp': 2, 'Banco Nación · …5678': 1, 'Sin cuenta indicada': 1 });
   });
 
+  test('al editar se puede pasar de alias a CBU, pero no quedar con los dos', async () => {
+    const otra = (await api.request('POST', '/cuentas', { token: admin, body: { nombre: 'Brubank', alias: 'negocio.bru' } })).body;
+    const conAmbos = await api.request('PUT', `/cuentas/${otra.id}`, { token: admin, body: { cbu: '1430001713000000000011' } });
+    assert.equal(conAmbos.status, 400);
+    const res = await api.request('PUT', `/cuentas/${otra.id}`, {
+      token: admin,
+      body: { alias: '', cbu: '1430001713000000000011', active: false },
+    });
+    assert.equal(res.status, 200);
+    assert.equal(res.body.alias, null);
+    assert.equal(res.body.cbu, '1430001713000000000011');
+  });
+
   test('editar o dar de baja una cuenta no cambia las ventas ya hechas', async () => {
     const res = await api.request('PUT', `/cuentas/${mp.id}`, { token: admin, body: { nombre: 'MP', active: false } });
     assert.equal(res.status, 200);
@@ -86,7 +104,7 @@ describe('cuentas para transferencias', () => {
     assert.equal((await sell({ cuenta_id: mp.id })).status, 400);
     assert.deepEqual((await api.request('GET', '/cuentas', { token: vendedor })).body.map((c) => c.nombre), ['Banco Nación']);
     const todas = await api.request('GET', '/cuentas?all=1', { token: admin });
-    assert.equal(todas.body.length, 2);
+    assert.equal(todas.body.length, 3);
     const ventas = await api.request('GET', libreria('/sales'), { token: vendedor });
     assert.ok(ventas.body.some((s) => s.cuenta_nombre === 'Mercado Pago · negocio.mp'));
   });

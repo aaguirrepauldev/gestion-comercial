@@ -293,7 +293,7 @@ export default function VentasPage() {
                 {cuentasActivas.map((c) => (
                   <option key={c.id} value={c.id}>
                     {c.nombre}
-                    {c.alias ? ` · ${c.alias}` : c.cbu ? ` · CBU …${c.cbu.slice(-4)}` : ''}
+                    {c.alias ? ` · ${c.alias}` : c.cbu ? ` · …${c.cbu.slice(-4)}` : ''}
                   </option>
                 ))}
               </select>

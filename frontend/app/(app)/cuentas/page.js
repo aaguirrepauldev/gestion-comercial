@@ -6,7 +6,7 @@ import { useAuth } from '@/lib/auth';
 import { useLoad } from '@/lib/useLoad';
 import Modal from '@/components/Modal';
 
-const EMPTY = { nombre: '', alias: '', cbu: '', active: true };
+const EMPTY = { nombre: '', tipo: 'alias', dato: '', active: true };
 
 // Cuentas del negocio que reciben transferencias. Al cobrar con transferencia, el vendedor elige en cuál
 // entró la plata. Una cuenta que ya no se usa se da de baja (no se borra, para no perder el historial).
@@ -43,17 +43,22 @@ export default function CuentasPage() {
             <thead>
               <tr>
                 <th>Nombre</th>
-                <th>Alias</th>
-                <th>CBU / CVU</th>
+                <th>Alias o CBU/CVU</th>
                 <th>Estado</th>
               </tr>
             </thead>
             <tbody>
               {(cuentas.data ?? []).map((c) => (
-                <tr key={c.id} onClick={() => setEditing({ ...c, alias: c.alias ?? '', cbu: c.cbu ?? '', active: !!c.active })}>
+                <tr
+                  key={c.id}
+                  onClick={() =>
+                    setEditing({ id: c.id, nombre: c.nombre, tipo: c.alias ? 'alias' : 'cbu', dato: c.alias ?? c.cbu ?? '', active: !!c.active })
+                  }
+                >
                   <td>{c.nombre}</td>
-                  <td>{c.alias ?? <span className="muted">—</span>}</td>
-                  <td>{c.cbu ?? <span className="muted">—</span>}</td>
+                  <td>
+                    {c.alias ?? c.cbu} <span className="small muted">{c.alias ? 'alias' : 'CBU/CVU'}</span>
+                  </td>
                   <td>
                     <span className={`badge ${c.active ? 'ok' : 'danger'}`}>{c.active ? 'activa' : 'de baja'}</span>
                   </td>
@@ -90,7 +95,14 @@ function CuentaForm({ initial, onClose, onSaved }) {
     setError('');
     setBusy(true);
     try {
-      await api(isNew ? '/cuentas' : `/cuentas/${initial.id}`, { method: isNew ? 'POST' : 'PUT', body: form });
+      // Se manda solo el dato elegido; el otro va vacío para que, al editar, se pueda pasar de alias a CBU.
+      const body = {
+        nombre: form.nombre,
+        alias: form.tipo === 'alias' ? form.dato : '',
+        cbu: form.tipo === 'cbu' ? form.dato : '',
+        active: form.active,
+      };
+      await api(isNew ? '/cuentas' : `/cuentas/${initial.id}`, { method: isNew ? 'POST' : 'PUT', body });
       onSaved();
     } catch (err) {
       setError(err.message);
@@ -108,16 +120,28 @@ function CuentaForm({ initial, onClose, onSaved }) {
           <span className="small muted">Cómo la reconoce el vendedor (ej.: Mercado Pago, Banco Nación de Juan).</span>
         </label>
         <label>
-          Alias
-          <input value={form.alias} onChange={set('alias')} placeholder="mi.negocio.mp" />
+          Se identifica por
+          <select value={form.tipo} onChange={(e) => setForm({ ...form, tipo: e.target.value, dato: '' })}>
+            <option value="alias">Alias</option>
+            <option value="cbu">CBU / CVU</option>
+          </select>
         </label>
-        <label>
-          CBU / CVU
-          <input value={form.cbu} onChange={set('cbu')} inputMode="numeric" placeholder="22 números" />
-        </label>
-        <p className="small muted span-2" style={{ margin: 0 }}>
-          Cargá al menos el alias o el CBU/CVU.
-        </p>
+        {form.tipo === 'alias' ? (
+          <label>
+            Alias
+            <input value={form.dato} onChange={set('dato')} placeholder="mi.negocio.mp" required />
+          </label>
+        ) : (
+          <label>
+            CBU / CVU
+            <input value={form.dato} onChange={set('dato')} inputMode="numeric" placeholder="22 números" required />
+          </label>
+        )}
+        {form.tipo === 'cbu' && (
+          <p className="small muted span-2" style={{ margin: 0 }}>
+            Al cobrar, el vendedor ve los últimos 4 números del CBU/CVU.
+          </p>
+        )}
         {!isNew && (
           <label className="check span-2">
             <input type="checkbox" checked={form.active} onChange={(e) => setForm({ ...form, active: e.target.checked })} />{' '}

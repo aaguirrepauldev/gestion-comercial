@@ -159,16 +159,20 @@ export default function VentasPage() {
                 key={p.id}
                 className="product-tile"
                 onClick={() => addToCart(p)}
-                disabled={p.stock <= 0 || cashClosed}
+                disabled={(p.track_stock && p.stock <= 0) || cashClosed}
               >
                 <span className="name">{p.name}</span>
                 <span className="price">
                   {money(p.price)}
                   {p.unit === 'kg' ? ' /kg' : ''}
                 </span>
-                <span className={`small ${p.stock <= p.min_stock ? 'danger' : 'muted'}`}>
-                  Stock: {qty(p.stock, p.unit)}
-                </span>
+                {p.track_stock ? (
+                  <span className={`small ${p.stock <= p.min_stock ? 'danger' : 'muted'}`}>
+                    Stock: {qty(p.stock, p.unit)}
+                  </span>
+                ) : (
+                  <span className="small muted">Sin control de stock</span>
+                )}
               </button>
             ))}
             {filtered.length === 0 && <p className="muted">Sin resultados.</p>}

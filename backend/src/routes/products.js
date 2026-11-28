@@ -35,8 +35,12 @@ function parseProduct(body) {
     cost,
     price,
     min_stock: minStock,
+    track_stock: parseFlag(body.track_stock),
   };
 }
+
+// "Controlar stock" viene como booleano desde el formulario; por defecto se controla.
+const parseFlag = (value) => (value === undefined || value === null ? 1 : value && value !== '0' && value !== 'false' ? 1 : 0);
 
 router.get('/', (req, res) => {
   const { q, low, all } = req.query;
@@ -47,7 +51,7 @@ router.get('/', (req, res) => {
     sql += ' AND (name LIKE ? OR code LIKE ? OR category LIKE ?)';
     args.push(`%${q}%`, `%${q}%`, `%${q}%`);
   }
-  if (low) sql += ' AND stock <= min_stock';
+  if (low) sql += ' AND track_stock = 1 AND stock <= min_stock';
   res.json(db.prepare(`${sql} ORDER BY name`).all(...args).map((p) => forRole(req.user, p)));
 });
 
@@ -76,16 +80,17 @@ router.get('/movements', (req, res) => {
 router.post('/', requireAdmin, (req, res) => {
   const { module } = req.params;
   const p = parseProduct(req.body ?? {});
-  const initialStock = req.body?.stock ? normalizeQty(p.unit, req.body.stock) : 0;
+  const initialStock = p.track_stock && req.body?.stock ? normalizeQty(p.unit, req.body.stock) : 0;
 
   const id = tx(() => {
     const id = Number(
       db
         .prepare(
-          `INSERT INTO products (negocio_id, module, code, name, category, unit, cost, price, stock, min_stock, created_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, now_local())`
+          `INSERT INTO products (negocio_id, module, code, name, category, unit, cost, price, stock, min_stock, track_stock, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, now_local())`
         )
-        .run(req.negocioId, module, p.code, p.name, p.category, p.unit, p.cost, p.price, initialStock, p.min_stock).lastInsertRowid
+        .run(req.negocioId, module, p.code, p.name, p.category, p.unit, p.cost, p.price, initialStock, p.min_stock, p.track_stock)
+        .lastInsertRowid
     );
     if (initialStock > 0) {
       recordStockMovement({ productId: id, type: 'inicial', qty: initialStock, stockAfter: initialStock, userId: req.user.id });
@@ -206,9 +211,9 @@ router.put('/:id', requireAdmin, (req, res) => {
   }
   const active = req.body?.active !== undefined ? (req.body.active ? 1 : 0) : current.active;
   db.prepare(
-    `UPDATE products SET code = ?, name = ?, category = ?, unit = ?, cost = ?, price = ?, min_stock = ?, active = ?
+    `UPDATE products SET code = ?, name = ?, category = ?, unit = ?, cost = ?, price = ?, min_stock = ?, track_stock = ?, active = ?
      WHERE id = ?`
-  ).run(p.code, p.name, p.category, p.unit, p.cost, p.price, p.min_stock, active, current.id);
+  ).run(p.code, p.name, p.category, p.unit, p.cost, p.price, p.min_stock, p.track_stock, active, current.id);
   res.json(getProduct(req, current.id));
 });
 
@@ -217,6 +222,7 @@ router.post('/:id/stock', (req, res) => {
   const { type, qty, note } = req.body ?? {};
   const product = getProduct(req, req.params.id);
   if (!product.active) throw new HttpError(400, 'El producto está desactivado');
+  if (!product.track_stock) throw new HttpError(400, 'Este producto no controla stock');
 
   let delta;
   if (type === 'ingreso') {

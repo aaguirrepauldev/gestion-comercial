@@ -72,7 +72,8 @@ router.post('/', (req, res) => {
         .get(pid, req.negocioId, module);
       if (!product) throw new HttpError(404, `Producto ${pid} no encontrado`);
       const qty = round3(qtys.reduce((acc, q) => acc + normalizeQty(product.unit, q), 0));
-      if (qty > product.stock + 1e-9) {
+      // Los productos que no controlan stock se venden sin límite.
+      if (product.track_stock && qty > product.stock + 1e-9) {
         throw new HttpError(409, `Stock insuficiente para "${product.name}" (disponible: ${product.stock})`);
       }
       lines.push({ product, qty, subtotal: round2(qty * product.price) });
@@ -94,6 +95,7 @@ router.post('/', (req, res) => {
     );
     for (const { product, qty, subtotal } of lines) {
       insertItem.run(id, product.id, product.name, product.unit, qty, product.price, subtotal);
+      if (!product.track_stock) continue;
       const stockAfter = round3(product.stock - qty);
       db.prepare('UPDATE products SET stock = ? WHERE id = ?').run(stockAfter, product.id);
       recordStockMovement({ productId: product.id, type: 'venta', qty: -qty, stockAfter, saleId: id, userId: req.user.id });
@@ -111,7 +113,8 @@ router.post('/:id/cancel', requireAdmin, (req, res) => {
 
   tx(() => {
     for (const item of sale.items) {
-      const { stock } = db.prepare('SELECT stock FROM products WHERE id = ?').get(item.product_id);
+      const { stock, track_stock } = db.prepare('SELECT stock, track_stock FROM products WHERE id = ?').get(item.product_id);
+      if (!track_stock) continue;
       const stockAfter = round3(stock + item.qty);
       db.prepare('UPDATE products SET stock = ? WHERE id = ?').run(stockAfter, item.product_id);
       recordStockMovement({

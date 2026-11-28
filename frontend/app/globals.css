@@ -156,6 +156,8 @@ tr.struck td .badge { text-decoration: none; }
 .product-tile .price { color: var(--accent); font-weight: 700; }
 .cart { position: sticky; top: 24px; }
 .cart-items { min-height: 260px; }
+.cart-header { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 12px; }
+.cart-header h2 { margin: 0; }
 .qty-cell { white-space: nowrap; }
 .qty-cell .qty-input { display: inline-block; vertical-align: middle; }
 .qty-cell .small { vertical-align: middle; margin-left: 4px; }

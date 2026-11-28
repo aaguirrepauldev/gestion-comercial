@@ -9,15 +9,20 @@ import { PAYMENT_METHODS } from '@/lib/constants';
 import { money, qty, time } from '@/lib/format';
 import { useLoad } from '@/lib/useLoad';
 import Modal from '@/components/Modal';
+import { useDialog } from '@/components/ConfirmDialog';
 import Receipt from '@/components/Receipt';
 import SalesTable from '@/components/SalesTable';
 
 export default function VentasPage() {
+  const dialog = useDialog();
   const { module } = useParams();
   const { user } = useAuth();
   const products = useLoad(() => moduleApi(module, '/products'), [module]);
   const cash = useLoad(() => moduleApi(module, '/cash/current'), [module]);
   const sales = useLoad(() => moduleApi(module, '/sales'), [module]);
+  const settings = useLoad(() => moduleApi(module, '/settings'), [module]);
+  const controlStock = Boolean(settings.data?.control_stock);
+  const [savingSetting, setSavingSetting] = useState(false);
 
   const [search, setSearch] = useState('');
   const [cart, setCart] = useState([]); // [{ product, qty: string }]
@@ -103,7 +108,7 @@ export default function VentasPage() {
         body: { payment_method: payment, items: lines.map((l) => ({ product_id: l.product.id, qty: l.n })) },
       });
       setCart([]);
-      setMessage({ type: 'ok', text: `Venta #${sale.id} registrada por ${money(sale.total)}`, sale });
+      setMessage({ type: 'ok', text: `Venta #${sale.numero} registrada por ${money(sale.total)}`, sale });
       if (autoPrint) setPrinting(sale);
       products.reload();
       sales.reload();
@@ -115,14 +120,33 @@ export default function VentasPage() {
   }
 
   async function cancelSale(sale) {
-    if (!confirm(`¿Anular la venta #${sale.id} por ${money(sale.total)}? Se repondrá el stock.`)) return;
+    const ok = await dialog.confirm({
+      title: `¿Anular la venta #${sale.numero}?`,
+      message: `Se anula la venta por ${money(sale.total)} y se repone el stock.`,
+      confirmLabel: 'Anular venta',
+      danger: true,
+    });
+    if (!ok) return;
     try {
       await moduleApi(module, `/sales/${sale.id}/cancel`, { method: 'POST' });
       setDetail(null);
       sales.reload();
       products.reload();
     } catch (err) {
-      alert(err.message);
+      dialog.alert({ title: 'No se pudo anular la venta', message: err.message, danger: true });
+    }
+  }
+
+  // Switch del rubro: con el control apagado se vende cualquier producto aunque no tenga stock.
+  async function toggleControlStock(value) {
+    setSavingSetting(true);
+    try {
+      await moduleApi(module, '/settings', { method: 'PUT', body: { control_stock: value } });
+      settings.reload();
+    } catch (err) {
+      dialog.alert({ title: 'No se pudo cambiar el control de stock', message: err.message, danger: true });
+    } finally {
+      setSavingSetting(false);
     }
   }
 
@@ -134,6 +158,22 @@ export default function VentasPage() {
     <>
       <header className="page-header">
         <h1>Ventas</h1>
+        {settings.data && (
+          <label
+            className="switch"
+            title={user.role === 'admin' ? undefined : 'Solo un administrador puede cambiarlo'}
+          >
+            <input
+              type="checkbox"
+              role="switch"
+              checked={controlStock}
+              disabled={user.role !== 'admin' || savingSetting}
+              onChange={(e) => toggleControlStock(e.target.checked)}
+            />
+            <span className="switch-track" aria-hidden="true" />
+            Controlar stock
+          </label>
+        )}
       </header>
 
       {cashClosed && (
@@ -157,16 +197,21 @@ export default function VentasPage() {
                 key={p.id}
                 className="product-tile"
                 onClick={() => addToCart(p)}
-                disabled={p.stock <= 0 || cashClosed}
+                disabled={(controlStock && p.track_stock && p.stock <= 0) || cashClosed}
               >
                 <span className="name">{p.name}</span>
                 <span className="price">
                   {money(p.price)}
                   {p.unit === 'kg' ? ' /kg' : ''}
                 </span>
-                <span className={`small ${p.stock <= p.min_stock ? 'danger' : 'muted'}`}>
-                  Stock: {qty(p.stock, p.unit)}
-                </span>
+                {controlStock &&
+                  (p.track_stock ? (
+                    <span className={`small ${p.stock <= p.min_stock ? 'danger' : 'muted'}`}>
+                      Stock: {qty(p.stock, p.unit)}
+                    </span>
+                  ) : (
+                    <span className="small muted">Sin control de stock</span>
+                  ))}
               </button>
             ))}
             {filtered.length === 0 && <p className="muted">Sin resultados.</p>}
@@ -265,7 +310,7 @@ export default function VentasPage() {
       </section>
 
       {detail && (
-        <Modal title={`Venta #${detail.id}`} onClose={() => setDetail(null)}>
+        <Modal title={`Venta #${detail.numero}`} onClose={() => setDetail(null)}>
           <p className="muted">
             {time(detail.created_at)} · {detail.user_name} · {PAYMENT_METHODS[detail.payment_method]}
             {detail.status === 'anulada' && <span className="badge danger"> Anulada por {detail.cancelled_by_name}</span>}

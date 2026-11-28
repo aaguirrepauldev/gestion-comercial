@@ -17,6 +17,7 @@ before(async () => {
   api = await startServer();
   admin = await api.login('admin', 'admin123');
   vendedor = await api.login('avicola', 'avicola123');
+  await api.request('PUT', avicola('/settings'), { token: admin, body: { control_stock: true } });
 });
 after(() => api.close());
 

@@ -7,6 +7,7 @@ import { PAYMENT_METHODS } from '@/lib/constants';
 import { dateTime, money } from '@/lib/format';
 import { useLoad } from '@/lib/useLoad';
 import Modal from '@/components/Modal';
+import { useDialog } from '@/components/ConfirmDialog';
 import SalesTable from '@/components/SalesTable';
 
 export default function CajaPage() {
@@ -56,7 +57,7 @@ export default function CajaPage() {
             <tbody>
               {(history.data ?? []).map((s) => (
                 <tr key={s.id} onClick={async () => setDetail(await moduleApi(module, `/cash/${s.id}`))}>
-                  <td>{s.id}</td>
+                  <td>{s.numero}</td>
                   <td>{dateTime(s.opened_at)}</td>
                   <td>{dateTime(s.closed_at)}</td>
                   <td>{s.closed_by_name}</td>
@@ -179,6 +180,7 @@ function MovementsTable({ movements }) {
 }
 
 function OpenSession({ module, session, onChange }) {
+  const dialog = useDialog();
   const [mov, setMov] = useState({ type: 'egreso', amount: '', description: '' });
   const [close, setClose] = useState({ counted_cash: '', notes: '' });
   const [error, setError] = useState('');
@@ -203,9 +205,14 @@ function OpenSession({ module, session, onChange }) {
     });
   };
 
-  const closeSession = (e) => {
+  const closeSession = async (e) => {
     e.preventDefault();
-    if (!confirm(`¿Cerrar la caja con ${money(counted)} contados? Diferencia: ${money(diff)}`)) return;
+    const ok = await dialog.confirm({
+      title: '¿Cerrar la caja?',
+      message: `Contado: ${money(counted)}\nDiferencia: ${money(diff)}`,
+      confirmLabel: 'Cerrar caja',
+    });
+    if (!ok) return;
     run(() => moduleApi(module, '/cash/close', { method: 'POST', body: close }));
   };
 
@@ -213,7 +220,7 @@ function OpenSession({ module, session, onChange }) {
     <section className="grid-2">
       <div className="card">
         <h2>
-          Caja #{session.id} <span className="badge ok">abierta</span>
+          Caja #{session.numero} <span className="badge ok">abierta</span>
         </h2>
         <p className="muted small">
           Abierta por {session.opened_by_name} el {dateTime(session.opened_at)}
@@ -297,7 +304,7 @@ function OpenSession({ module, session, onChange }) {
 function SessionDetail({ module, session, onClose }) {
   const sales = useLoad(() => moduleApi(module, `/sales?session_id=${session.id}`), [module, session.id]);
   return (
-    <Modal title={`Caja #${session.id}`} onClose={onClose} wide>
+    <Modal title={`Caja #${session.numero}`} onClose={onClose} wide>
       <p className="muted small">
         Abierta por {session.opened_by_name} ({dateTime(session.opened_at)}) · Cerrada por {session.closed_by_name} (
         {dateTime(session.closed_at)})

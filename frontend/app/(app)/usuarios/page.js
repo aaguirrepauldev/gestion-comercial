@@ -1,11 +1,13 @@
 'use client';
 
 import { useState } from 'react';
-import { api, download, setToken } from '@/lib/api';
+import { api, setToken } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { MODULES } from '@/lib/constants';
 import { useLoad } from '@/lib/useLoad';
 import Modal from '@/components/Modal';
+import { negocioLink } from '@/lib/negocio';
+import PasswordInput from '@/components/PasswordInput';
 
 const EMPTY_USER = { username: '', name: '', password: '', role: 'vendedor', modules: [], active: true };
 
@@ -13,17 +15,6 @@ export default function UsuariosPage() {
   const { user } = useAuth();
   const users = useLoad(() => api('/users'), []);
   const [editing, setEditing] = useState(null);
-  const [backup, setBackup] = useState({ busy: false, error: '' });
-
-  async function downloadBackup() {
-    setBackup({ busy: true, error: '' });
-    try {
-      await download('/backup');
-      setBackup({ busy: false, error: '' });
-    } catch (err) {
-      setBackup({ busy: false, error: err.message });
-    }
-  }
 
   if (user.role !== 'admin') return <div className="alert error">Requiere rol administrador.</div>;
 
@@ -32,15 +23,13 @@ export default function UsuariosPage() {
       <header className="page-header">
         <h1>Usuarios</h1>
         <div className="form-actions">
-          <button className="btn outline" onClick={downloadBackup} disabled={backup.busy}>
-            {backup.busy ? 'Preparando copia…' : 'Descargar copia de la base'}
-          </button>
           <button className="btn primary" onClick={() => setEditing(EMPTY_USER)}>
             + Nuevo usuario
           </button>
         </div>
       </header>
-      {backup.error && <div className="alert error">{backup.error}</div>}
+
+      <LinkNegocio slug={user.negocio.slug} />
 
       <section className="card">
         {users.error && <div className="alert error">{users.error.message}</div>}
@@ -84,7 +73,37 @@ export default function UsuariosPage() {
   );
 }
 
+// El link que el admin les pasa a sus empleados: abre el login con el negocio ya elegido.
+function LinkNegocio({ slug }) {
+  const [copied, setCopied] = useState(false);
+  const link = negocioLink(slug);
+
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(link);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {}
+  }
+
+  return (
+    <section className="card">
+      <div className="link-box">
+        <span>Link para entrar a tu negocio:</span>
+        <code>{link}</code>
+        <button type="button" className="btn small outline" onClick={copy}>
+          {copied ? 'Copiado ✓' : 'Copiar'}
+        </button>
+      </div>
+      <p className="small muted" style={{ margin: '6px 0 0' }}>
+        Pasáselo a tus empleados: entran con su usuario y contraseña, sin tener que escribir el código del negocio.
+      </p>
+    </section>
+  );
+}
+
 function UserForm({ initial, onClose, onSaved }) {
+  const { user } = useAuth();
   const isNew = !initial.id;
   const [form, setForm] = useState({ ...initial, password: '' });
   const [error, setError] = useState('');
@@ -119,6 +138,7 @@ function UserForm({ initial, onClose, onSaved }) {
             required
             autoFocus={isNew}
           />
+          {isNew && <span className="small muted">No se puede repetir dentro de tu negocio (ej.: venta, juan).</span>}
         </label>
         <label>
           Nombre
@@ -126,8 +146,7 @@ function UserForm({ initial, onClose, onSaved }) {
         </label>
         <label>
           {isNew ? 'Contraseña' : 'Nueva contraseña (opcional)'}
-          <input
-            type="password"
+          <PasswordInput
             value={form.password}
             onChange={(e) => setForm({ ...form, password: e.target.value })}
             required={isNew}
@@ -146,7 +165,7 @@ function UserForm({ initial, onClose, onSaved }) {
           {form.role === 'admin' ? (
             <p className="muted small">Los administradores acceden a todos los módulos.</p>
           ) : (
-            Object.values(MODULES).map((m) => (
+            user.negocio.modules.map((id) => MODULES[id]).map((m) => (
               <label key={m.id} className="check">
                 <input type="checkbox" checked={form.modules.includes(m.id)} onChange={() => toggleModule(m.id)} />{' '}
                 {m.icon} {m.name}

@@ -231,42 +231,44 @@ export default function VentasPage() {
 
         <div className="card cart">
           <h2>Ticket</h2>
-          {lines.length === 0 ? (
-            <p className="muted">Seleccioná productos para agregarlos.</p>
-          ) : (
-            <table>
-              <tbody>
-                {lines.map((l) => (
-                  <tr key={l.product.id}>
-                    <td>
-                      {l.product.name}
-                      <div className="small muted">
-                        {money(l.product.price)}
-                        {l.product.unit === 'kg' ? ' /kg' : ''}
-                      </div>
-                    </td>
-                    <td>
-                      <input
-                        className="qty-input"
-                        ref={(el) => (el ? qtyInputs.current.set(l.product.id, el) : qtyInputs.current.delete(l.product.id))}
-                        placeholder={l.product.unit === 'kg' ? 'Gramos' : ''}
-                        inputMode="decimal"
-                        value={l.qty}
-                        onChange={(e) => updateQty(l.product.id, e.target.value)}
-                      />
-                      <span className="small muted"> {l.product.unit === 'kg' ? 'g' : 'u.'}</span>
-                    </td>
-                    <td className="num">{money(l.subtotal)}</td>
-                    <td>
-                      <button className="btn ghost small" onClick={() => removeLine(l.product.id)}>
-                        ✕
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
+          <div className="cart-items">
+            {lines.length === 0 ? (
+              <p className="muted">Seleccioná productos para agregarlos.</p>
+            ) : (
+              <table>
+                <tbody>
+                  {lines.map((l) => (
+                    <tr key={l.product.id}>
+                      <td>
+                        {l.product.name}
+                        <div className="small muted">
+                          {money(l.product.price)}
+                          {l.product.unit === 'kg' ? ' /kg' : ''}
+                        </div>
+                      </td>
+                      <td className="qty-cell">
+                        <input
+                          className="qty-input"
+                          ref={(el) => (el ? qtyInputs.current.set(l.product.id, el) : qtyInputs.current.delete(l.product.id))}
+                          placeholder={l.product.unit === 'kg' ? 'Gramos' : ''}
+                          inputMode="decimal"
+                          value={l.qty}
+                          onChange={(e) => updateQty(l.product.id, e.target.value)}
+                        />
+                        <span className="small muted">{l.product.unit === 'kg' ? 'g' : 'u.'}</span>
+                      </td>
+                      <td className="num">{money(l.subtotal)}</td>
+                      <td>
+                        <button className="btn ghost small" onClick={() => removeLine(l.product.id)}>
+                          ✕
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </div>
 
           <div className="cart-total">
             <span>Total</span>

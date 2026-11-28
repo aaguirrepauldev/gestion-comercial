@@ -111,7 +111,9 @@ export default function DashboardPage() {
           )}
 
           <h2 className="mt">Reponer</h2>
-          {data.lowStock.length === 0 ? (
+          {!data.controlStock ? (
+            <p className="muted">El control de stock está apagado (se activa desde Ventas).</p>
+          ) : data.lowStock.length === 0 ? (
             <p className="muted">Todo el stock está por encima del mínimo.</p>
           ) : (
             <table>

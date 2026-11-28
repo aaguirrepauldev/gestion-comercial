@@ -293,4 +293,18 @@ export const migrations = [
     name: 'productos: controlar stock opcional',
     up: (db) => db.exec('ALTER TABLE products ADD COLUMN track_stock INTEGER NOT NULL DEFAULT 1'),
   },
+  {
+    // Ajustes de cada rubro de un negocio. control_stock apagado (el valor por defecto) permite vender
+    // cualquier producto sin validar ni descontar existencias.
+    name: 'ajustes por rubro: controlar stock',
+    up: (db) =>
+      db.exec(`
+      CREATE TABLE module_settings (
+        negocio_id    INTEGER NOT NULL REFERENCES negocios(id) ON DELETE CASCADE,
+        module        TEXT NOT NULL,
+        control_stock INTEGER NOT NULL DEFAULT 0,
+        PRIMARY KEY (negocio_id, module)
+      );
+      `),
+  },
 ];

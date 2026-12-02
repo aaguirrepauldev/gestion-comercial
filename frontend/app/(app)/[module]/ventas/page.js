@@ -321,15 +321,26 @@ export default function VentasPage() {
                           onChange={(e) => updateQty(l.product.id, e.target.value)}
                         />
                         {l.product.unit === 'kg' ? (
-                          <select
-                            className="small"
-                            value={l.mode === '$' ? '$' : 'g'}
-                            onChange={(e) => setMode(l.product.id, e.target.value)}
-                            aria-label="Cargar por peso o por importe"
-                          >
-                            <option value="g">g</option>
-                            <option value="$">$</option>
-                          </select>
+                          <span className="seg" role="group" aria-label="Cargar por peso o por importe">
+                            {[
+                              ['g', 'Por peso (gramos)'],
+                              ['$', 'Por importe ($)'],
+                            ].map(([m, title]) => {
+                              const on = (l.mode === '$' ? '$' : 'g') === m;
+                              return (
+                                <button
+                                  key={m}
+                                  type="button"
+                                  title={title}
+                                  aria-pressed={on}
+                                  className={on ? 'on' : ''}
+                                  onClick={() => !on && setMode(l.product.id, m)}
+                                >
+                                  {m}
+                                </button>
+                              );
+                            })}
+                          </span>
                         ) : (
                           <span className="small muted">u.</span>
                         )}

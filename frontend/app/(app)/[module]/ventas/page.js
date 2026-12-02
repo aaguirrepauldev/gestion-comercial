@@ -104,6 +104,12 @@ export default function VentasPage() {
   // En los productos por kg el peso se carga en gramos; n queda siempre en la unidad del producto (kg o unidades).
   const lines = cart.map((l) => {
     const entered = Number(l.qty.replace(',', '.'));
+    // Por importe: se carga lo que se cobra y el peso sale de dividir por el precio (a gramos, como la balanza).
+    if (l.product.unit === 'kg' && l.mode === '$') {
+      const importe = Math.round(entered * 100) / 100;
+      const n = Math.round((importe / l.product.price) * 1000) / 1000;
+      return { ...l, n, importe, subtotal: Number.isFinite(importe) && importe > 0 ? importe : 0 };
+    }
     const n = l.product.unit === 'kg' ? entered / 1000 : entered;
     return { ...l, n, subtotal: Number.isFinite(n) ? n * l.product.price : 0 };
   });
@@ -134,6 +140,11 @@ export default function VentasPage() {
   }
 
   const updateQty = (id, value) => setCart((c) => c.map((l) => (l.product.id === id ? { ...l, qty: value } : l)));
+  // Cambia entre cargar gramos o importe; el valor escrito se borra porque ya no significa lo mismo.
+  const setMode = (id, mode) => {
+    setCart((c) => c.map((l) => (l.product.id === id ? { ...l, mode, qty: '' } : l)));
+    setFocusId(id);
+  };
   const removeLine = (id) => setCart((c) => c.filter((l) => l.product.id !== id));
 
   async function clearCart() {
@@ -158,7 +169,7 @@ export default function VentasPage() {
         body: {
           payment_method: payment,
           ...(cuentaElegida && { cuenta_id: Number(cuentaElegida) }),
-          items: lines.map((l) => ({ product_id: l.product.id, qty: l.n })),
+          items: lines.map((l) => ({ product_id: l.product.id, qty: l.n, ...(l.importe !== undefined && { importe: l.importe }) })),
         },
       });
       setCart([]);
@@ -304,12 +315,27 @@ export default function VentasPage() {
                         <input
                           className="qty-input"
                           ref={(el) => (el ? qtyInputs.current.set(l.product.id, el) : qtyInputs.current.delete(l.product.id))}
-                          placeholder={l.product.unit === 'kg' ? 'Gramos' : ''}
+                          placeholder={l.product.unit === 'kg' ? (l.mode === '$' ? 'Importe' : 'Gramos') : ''}
                           inputMode="decimal"
                           value={l.qty}
                           onChange={(e) => updateQty(l.product.id, e.target.value)}
                         />
-                        <span className="small muted">{l.product.unit === 'kg' ? 'g' : 'u.'}</span>
+                        {l.product.unit === 'kg' ? (
+                          <select
+                            className="small"
+                            value={l.mode === '$' ? '$' : 'g'}
+                            onChange={(e) => setMode(l.product.id, e.target.value)}
+                            aria-label="Cargar por peso o por importe"
+                          >
+                            <option value="g">g</option>
+                            <option value="$">$</option>
+                          </select>
+                        ) : (
+                          <span className="small muted">u.</span>
+                        )}
+                        {l.mode === '$' && l.n > 0 && (
+                          <div className="small muted">≈ {Math.round(l.n * 1000)} g</div>
+                        )}
                       </td>
                       <td className="num">{money(l.subtotal)}</td>
                       <td>

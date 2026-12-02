@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { db, recordStockMovement, tx } from '../db.js';
 import { requireAdmin } from '../auth.js';
 import { PAYMENT_METHODS } from '../config.js';
-import { HttpError, normalizeQty, round2, round3 } from '../util.js';
+import { HttpError, normalizeQty, round2, round3, toNumber } from '../util.js';
 import { getOpenSession } from './cash.js';
 import { getModuleSettings } from '../settings.js';
 import { cuentaLabel, getCuenta, hasActiveCuentas } from './cuentas.js';
@@ -51,6 +51,20 @@ router.get('/', (req, res) => {
 
 router.get('/:id', (req, res) => res.json(getSale(req, req.params.id)));
 
+// Subtotal de una línea. En los productos por kg el vendedor puede cargar el importe final en lugar del peso:
+// ese importe es el que se cobra, siempre que coincida con el peso (redondeado a gramos) dentro del error de redondeo.
+function lineSubtotal(product, qty, importe) {
+  const calculado = round2(qty * product.price);
+  if (importe === undefined || importe === null || importe === '') return calculado;
+  if (product.unit !== 'kg') throw new HttpError(400, `"${product.name}" no se vende por importe`);
+  const monto = round2(toNumber(importe, 'Importe'));
+  if (monto <= 0) throw new HttpError(400, 'El importe debe ser mayor a cero');
+  if (Math.abs(monto - qty * product.price) > product.price * 0.0005 + 0.01) {
+    throw new HttpError(400, `El importe no coincide con el peso de "${product.name}"`);
+  }
+  return monto;
+}
+
 router.post('/', (req, res) => {
   const { module } = req.params;
   const { items, payment_method, cuenta_id } = req.body ?? {};
@@ -79,22 +93,30 @@ router.post('/', (req, res) => {
     const requested = new Map();
     for (const item of items) {
       const pid = Number(item.product_id);
-      requested.set(pid, [...(requested.get(pid) ?? []), item.qty]);
+      requested.set(pid, [...(requested.get(pid) ?? []), item]);
     }
 
     const lines = [];
-    for (const [pid, qtys] of requested) {
+    for (const [pid, reqItems] of requested) {
       const product = db
         .prepare('SELECT * FROM products WHERE id = ? AND negocio_id = ? AND module = ? AND active = 1')
         .get(pid, req.negocioId, module);
       if (!product) throw new HttpError(404, `Producto ${pid} no encontrado`);
-      const qty = round3(qtys.reduce((acc, q) => acc + normalizeQty(product.unit, q), 0));
+      let qty = 0;
+      let subtotal = 0;
+      for (const it of reqItems) {
+        const q = normalizeQty(product.unit, it.qty);
+        qty += q;
+        subtotal += lineSubtotal(product, q, it.importe);
+      }
+      qty = round3(qty);
+      subtotal = round2(subtotal);
       // Los productos que no controlan stock se venden sin límite.
       const tracked = controlStock && Boolean(product.track_stock);
       if (tracked && qty > product.stock + 1e-9) {
         throw new HttpError(409, `Stock insuficiente para "${product.name}" (disponible: ${product.stock})`);
       }
-      lines.push({ product, qty, tracked, subtotal: round2(qty * product.price) });
+      lines.push({ product, qty, tracked, subtotal });
     }
     const total = round2(lines.reduce((acc, l) => acc + l.subtotal, 0));
 

@@ -158,16 +158,19 @@ tr.struck td .badge { text-decoration: none; }
 .cart-items { min-height: 260px; }
 .cart-header { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 12px; }
 .cart-header h2 { margin: 0; }
+/* Cantidad del ticket: input y unidad (u., o los botones g / $) en una fila, con la misma altura */
 .qty-cell { white-space: nowrap; }
-.qty-cell .qty-input { display: inline-block; vertical-align: middle; }
-.qty-cell .small { vertical-align: middle; margin-left: 4px; }
+.qty-field { display: flex; align-items: center; gap: 6px; }
+.qty-field .qty-input { height: 34px; }
+.qty-field > .small { line-height: 34px; }
 /* Selector g / $ de los productos por kg: dos botones pegados, el elegido resaltado */
-.seg { display: inline-flex; vertical-align: middle; margin-left: 4px; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
+.seg { display: inline-flex; height: 34px; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; background: #fff; }
 .seg button {
-  font: inherit; font-size: 12px; font-weight: 600; min-width: 26px; padding: 5px 7px;
-  border: 0; background: #fff; color: var(--muted); cursor: pointer;
+  font: inherit; font-size: 13px; font-weight: 600; width: 32px; padding: 0;
+  border: 0; background: transparent; color: var(--muted); cursor: pointer;
 }
 .seg button + button { border-left: 1px solid var(--border); }
+.seg button:hover:not(.on) { background: #f3f4f6; color: var(--text); }
 .seg button.on { background: var(--accent); color: #fff; }
 .seg button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .qty-input { width: 72px; text-align: right; padding: 5px 7px; }

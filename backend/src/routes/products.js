@@ -29,6 +29,7 @@ function parseProduct(body) {
   if (price < 0 || cost < 0 || minStock < 0) throw new HttpError(400, 'Los valores no pueden ser negativos');
   return {
     code: String(body.code ?? '').trim() || null,
+    barcode: parseBarcode(body.barcode),
     name,
     category: String(body.category ?? '').trim() || null,
     unit: body.unit === 'kg' ? 'kg' : 'unidad',
@@ -37,6 +38,24 @@ function parseProduct(body) {
     min_stock: minStock,
     track_stock: parseFlag(body.track_stock),
   };
+}
+
+// El lector escribe el código como si fuera un teclado: se guardan solo los caracteres, sin espacios.
+// Se guarda como texto porque los ceros a la izquierda cuentan (p. ej. los UPC de 12 dígitos).
+export function parseBarcode(value) {
+  const barcode = String(value ?? '').replace(/\s+/g, '');
+  if (!barcode) return null;
+  if (barcode.length > 64 || !/^[\x21-\x7e]+$/.test(barcode)) throw new HttpError(400, `Código de barras "${barcode}" inválido`);
+  return barcode;
+}
+
+// Un código de barras identifica un solo producto dentro del rubro del negocio.
+function assertBarcodeFree(req, barcode, exceptId = null) {
+  if (!barcode) return;
+  const other = db
+    .prepare('SELECT id, name FROM products WHERE negocio_id = ? AND module = ? AND barcode = ? AND id IS NOT ?')
+    .get(req.negocioId, req.params.module, barcode, exceptId);
+  if (other) throw new HttpError(409, `El código de barras ${barcode} ya está cargado en "${other.name}"`);
 }
 
 // "Controlar stock" viene como booleano desde el formulario; por defecto se controla.
@@ -48,8 +67,8 @@ router.get('/', (req, res) => {
   const args = [req.negocioId, req.params.module];
   if (!all) sql += ' AND active = 1';
   if (q) {
-    sql += ' AND (name LIKE ? OR code LIKE ? OR category LIKE ?)';
-    args.push(`%${q}%`, `%${q}%`, `%${q}%`);
+    sql += ' AND (name LIKE ? OR code LIKE ? OR barcode LIKE ? OR category LIKE ?)';
+    args.push(`%${q}%`, `%${q}%`, `%${q}%`, `%${q}%`);
   }
   if (low) sql += ' AND track_stock = 1 AND stock <= min_stock';
   res.json(db.prepare(`${sql} ORDER BY name`).all(...args).map((p) => forRole(req.user, p)));
@@ -81,15 +100,16 @@ router.post('/', requireAdmin, (req, res) => {
   const { module } = req.params;
   const p = parseProduct(req.body ?? {});
   const initialStock = p.track_stock && req.body?.stock ? normalizeQty(p.unit, req.body.stock) : 0;
+  assertBarcodeFree(req, p.barcode);
 
   const id = tx(() => {
     const id = Number(
       db
         .prepare(
-          `INSERT INTO products (negocio_id, module, code, name, category, unit, cost, price, stock, min_stock, track_stock, created_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, now_local())`
+          `INSERT INTO products (negocio_id, module, code, barcode, name, category, unit, cost, price, stock, min_stock, track_stock, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, now_local())`
         )
-        .run(req.negocioId, module, p.code, p.name, p.category, p.unit, p.cost, p.price, initialStock, p.min_stock, p.track_stock)
+        .run(req.negocioId, module, p.code, p.barcode, p.name, p.category, p.unit, p.cost, p.price, initialStock, p.min_stock, p.track_stock)
         .lastInsertRowid
     );
     if (initialStock > 0) {
@@ -115,6 +135,7 @@ function parseImportRow(row) {
   const num = (value, label) => (String(value ?? '').trim() === '' ? undefined : parseDecimal(value, label));
   const product = parseProduct({
     code: row.code,
+    barcode: row.barcode,
     name: row.name,
     category: row.category,
     unit,
@@ -128,7 +149,7 @@ function parseImportRow(row) {
 
 // Carga masiva del catálogo desde un CSV ya leído en el navegador.
 // Con dry_run solo devuelve qué pasaría con cada fila; sin él aplica las filas válidas en una transacción.
-// Los productos se buscan por código (o por nombre si la fila no trae código): si existen se actualizan
+// Los productos se buscan por código (o por código de barras, o por nombre si la fila no trae ninguno): si existen se actualizan
 // sus datos, pero el stock no se toca (para eso están los movimientos); si no, se crean con su stock inicial.
 router.post('/import', requireAdmin, (req, res) => {
   const { module } = req.params;
@@ -138,14 +159,17 @@ router.post('/import', requireAdmin, (req, res) => {
   const dryRun = Boolean(req.body.dry_run);
 
   const byCode = new Map();
+  const byBarcode = new Map();
   const byName = new Map();
-  for (const p of db.prepare('SELECT id, code, name, stock FROM products WHERE negocio_id = ? AND module = ?').all(req.negocioId, module)) {
+  for (const p of db.prepare('SELECT id, code, barcode, name, stock FROM products WHERE negocio_id = ? AND module = ?').all(req.negocioId, module)) {
     if (p.code) byCode.set(p.code.toLowerCase(), p);
+    if (p.barcode) byBarcode.set(p.barcode, p);
     const key = p.name.trim().toLowerCase();
     byName.set(key, byName.has(key) ? null : p); // null = nombre repetido, no se puede usar para identificar
   }
 
   const seen = new Set();
+  const seenBarcodes = new Set();
   const results = rows.map((row, i) => {
     const line = Number(row?.line) || i + 2;
     try {
@@ -155,14 +179,28 @@ router.post('/import', requireAdmin, (req, res) => {
         throw new HttpError(400, product.code ? `Código ${product.code} repetido en el archivo` : 'Producto repetido en el archivo');
       }
       seen.add(key);
-      const existing = product.code ? byCode.get(product.code.toLowerCase()) : byName.get(product.name.toLowerCase());
+      const existing = product.code
+        ? byCode.get(product.code.toLowerCase())
+        : product.barcode && byBarcode.has(product.barcode)
+          ? byBarcode.get(product.barcode)
+          : byName.get(product.name.toLowerCase());
       if (!product.code && existing === null) {
         throw new HttpError(400, 'Hay varios productos con ese nombre; agregale el código para identificarlo');
       }
       if (existing && product.unit === 'unidad' && !Number.isInteger(existing.stock)) {
         throw new HttpError(400, 'No se puede pasar a "unidad" un producto con stock fraccionado');
       }
+      if (product.barcode) {
+        if (seenBarcodes.has(product.barcode)) throw new HttpError(400, `Código de barras ${product.barcode} repetido en el archivo`);
+        const owner = byBarcode.get(product.barcode);
+        if (owner && owner.id !== existing?.id) {
+          throw new HttpError(400, `El código de barras ${product.barcode} ya está cargado en "${owner.name}"`);
+        }
+        seenBarcodes.add(product.barcode);
+      }
       if (existing && !product.code && existing.code) product.code = existing.code;
+      // Si el archivo no trae código de barras, se conserva el que ya tenía el producto.
+      if (existing && !product.barcode && existing.barcode) product.barcode = existing.barcode;
       return { line, action: existing ? 'update' : 'create', id: existing?.id, product, stock, stockIgnored: Boolean(existing && stock) };
     } catch (err) {
       if (!(err instanceof HttpError)) throw err;
@@ -172,24 +210,24 @@ router.post('/import', requireAdmin, (req, res) => {
 
   if (!dryRun) {
     const insert = db.prepare(
-      `INSERT INTO products (negocio_id, module, code, name, category, unit, cost, price, stock, min_stock, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, now_local())`
+      `INSERT INTO products (negocio_id, module, code, barcode, name, category, unit, cost, price, stock, min_stock, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, now_local())`
     );
     const update = db.prepare(
-      'UPDATE products SET code = ?, name = ?, category = ?, unit = ?, cost = ?, price = ?, min_stock = ? WHERE id = ?'
+      'UPDATE products SET code = ?, barcode = ?, name = ?, category = ?, unit = ?, cost = ?, price = ?, min_stock = ? WHERE id = ?'
     );
     tx(() => {
       for (const r of results) {
         const p = r.product;
         if (r.action === 'create') {
           r.id = Number(
-            insert.run(req.negocioId, module, p.code, p.name, p.category, p.unit, p.cost, p.price, r.stock, p.min_stock).lastInsertRowid
+            insert.run(req.negocioId, module, p.code, p.barcode, p.name, p.category, p.unit, p.cost, p.price, r.stock, p.min_stock).lastInsertRowid
           );
           if (r.stock > 0) {
             recordStockMovement({ productId: r.id, type: 'inicial', qty: r.stock, stockAfter: r.stock, note: 'Importación CSV', userId: req.user.id });
           }
         } else if (r.action === 'update') {
-          update.run(p.code, p.name, p.category, p.unit, p.cost, p.price, p.min_stock, r.id);
+          update.run(p.code, p.barcode, p.name, p.category, p.unit, p.cost, p.price, p.min_stock, r.id);
         }
       }
     });
@@ -209,11 +247,12 @@ router.put('/:id', requireAdmin, (req, res) => {
   if (p.unit !== current.unit && current.unit === 'kg' && !Number.isInteger(current.stock)) {
     throw new HttpError(400, 'No se puede pasar a "unidad" un producto con stock fraccionado');
   }
+  assertBarcodeFree(req, p.barcode, current.id);
   const active = req.body?.active !== undefined ? (req.body.active ? 1 : 0) : current.active;
   db.prepare(
-    `UPDATE products SET code = ?, name = ?, category = ?, unit = ?, cost = ?, price = ?, min_stock = ?, track_stock = ?, active = ?
+    `UPDATE products SET code = ?, barcode = ?, name = ?, category = ?, unit = ?, cost = ?, price = ?, min_stock = ?, track_stock = ?, active = ?
      WHERE id = ?`
-  ).run(p.code, p.name, p.category, p.unit, p.cost, p.price, p.min_stock, p.track_stock, active, current.id);
+  ).run(p.code, p.barcode, p.name, p.category, p.unit, p.cost, p.price, p.min_stock, p.track_stock, active, current.id);
   res.json(getProduct(req, current.id));
 });
 

@@ -6,8 +6,8 @@ import { freeSlug } from './slug.js';
 // Para cambiar tablas, agregá una migración nueva AL FINAL y nunca modifiques una ya publicada.
 // Ejemplo:
 //   {
-//     name: 'productos: código de barras',
-//     up: (db) => db.exec('ALTER TABLE products ADD COLUMN barcode TEXT'),
+//     name: 'productos: marca',
+//     up: (db) => db.exec('ALTER TABLE products ADD COLUMN marca TEXT'),
 //   },
 export const migrations = [
   {
@@ -326,6 +326,16 @@ export const migrations = [
       CREATE INDEX ix_cuentas_transferencia_negocio ON cuentas_transferencia(negocio_id);
       ALTER TABLE sales ADD COLUMN cuenta_id INTEGER REFERENCES cuentas_transferencia(id);
       ALTER TABLE sales ADD COLUMN cuenta_nombre TEXT;
+      `),
+  },
+  {
+    // Código de barras (EAN/UPC) que lee el lector, aparte del código interno. Es único dentro de cada rubro
+    // del negocio para que un escaneo identifique un solo producto.
+    name: 'productos: código de barras',
+    up: (db) =>
+      db.exec(`
+      ALTER TABLE products ADD COLUMN barcode TEXT;
+      CREATE UNIQUE INDEX ux_products_barcode ON products(negocio_id, module, barcode) WHERE barcode IS NOT NULL;
       `),
   },
 ];

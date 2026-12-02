@@ -9,6 +9,8 @@ import { PAYMENT_METHODS } from '@/lib/constants';
 import { money, paymentLabel, qty, time } from '@/lib/format';
 import { useLoad } from '@/lib/useLoad';
 import { loadTicket, saveTicket, ticketKey } from '@/lib/ticket';
+import { beep, findByCode, useScanFocus } from '@/lib/barcode';
+import CameraScanner from '@/components/CameraScanner';
 import Modal from '@/components/Modal';
 import { useDialog } from '@/components/ConfirmDialog';
 import Receipt from '@/components/Receipt';
@@ -27,6 +29,10 @@ export default function VentasPage() {
   const [savingSetting, setSavingSetting] = useState(false);
 
   const [search, setSearch] = useState('');
+  const searchRef = useRef(null);
+  const [scanMsg, setScanMsg] = useState(null); // resultado del último escaneo
+  const [camera, setCamera] = useState(false);
+  useScanFocus(searchRef, !camera);
   // El ticket en curso se recupera del navegador: no se pierde al ir a otra sección y volver.
   const storageKey = ticketKey(user, module);
   const [saved] = useState(() => loadTicket(storageKey));
@@ -97,11 +103,13 @@ export default function VentasPage() {
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return (products.data ?? []).filter(
-      (p) => !q || p.name.toLowerCase().includes(q) || p.code?.toLowerCase().includes(q)
+      (p) => !q || p.name.toLowerCase().includes(q) || p.code?.toLowerCase().includes(q) || p.barcode?.includes(q)
     );
   }, [products.data, search]);
 
   // En los productos por kg el peso se carga en gramos; n queda siempre en la unidad del producto (kg o unidades).
+  const cashClosed = cash.data === null && !cash.loading;
+
   const lines = cart.map((l) => {
     const entered = Number(l.qty.replace(',', '.'));
     // Por importe: se carga lo que se cobra y el peso sale de dividir por el precio (a gramos, como la balanza).
@@ -137,6 +145,42 @@ export default function VentasPage() {
       }
       return [...c, { product, qty: '1' }];
     });
+  }
+
+  // Lo que entra por el lector de códigos (o la cámara): agrega el producto o avisa por qué no se pudo.
+  function addScanned(product, code) {
+    let result;
+    if (!product) result = { ok: false, text: `No hay ningún producto con el código ${code}.` };
+    else if (cashClosed) result = { ok: false, text: 'La caja está cerrada: abrila para poder vender.' };
+    else if (controlStock && product.track_stock && product.stock <= 0) {
+      result = { ok: false, text: `${product.name}: sin stock.` };
+    } else {
+      addToCart(product);
+      result = { ok: true, text: product.unit === 'kg' ? `${product.name}: ingresá el peso.` : `${product.name} agregado.` };
+    }
+    beep(result.ok);
+    setScanMsg(result);
+    return result;
+  }
+
+  // Enter en el buscador: el lector manda el código seguido de Enter. Si no es un código exacto pero la
+  // búsqueda dejó un solo producto, se agrega ese (sirve también para buscar a mano y confirmar con Enter).
+  function onSearchKeyDown(e) {
+    if (e.key !== 'Enter') return;
+    e.preventDefault();
+    const text = search.trim();
+    if (!text) return;
+    const product = findByCode(products.data ?? [], text) ?? (filtered.length === 1 ? filtered[0] : null);
+    if (addScanned(product, text).ok) setSearch('');
+    else e.currentTarget.select(); // el próximo escaneo reemplaza el código que no se encontró
+  }
+
+  function onCameraCode(code) {
+    const product = findByCode(products.data ?? [], code);
+    const result = addScanned(product, code);
+    // Los productos por kg necesitan el peso: se cierra la cámara para cargarlo en el ticket.
+    if (result.ok && product.unit === 'kg') setCamera(false);
+    return result;
   }
 
   const updateQty = (id, value) => setCart((c) => c.map((l) => (l.product.id === id ? { ...l, qty: value } : l)));
@@ -219,7 +263,6 @@ export default function VentasPage() {
     }
   }
 
-  const cashClosed = cash.data === null && !cash.loading;
   const invalid = lines.some((l) => !(l.n > 0) || (l.product.unit === 'unidad' && !Number.isInteger(l.n)));
   const missingWeight = lines.some((l) => l.product.unit === 'kg' && l.qty.trim() === '');
 
@@ -253,13 +296,24 @@ export default function VentasPage() {
 
       <section className="pos">
         <div className="card">
-          <input
-            className="search"
-            placeholder="Buscar por nombre o código…"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            autoFocus
-          />
+          <div className="scan-row">
+            <input
+              ref={searchRef}
+              className="search"
+              placeholder="Escaneá el código de barras o buscá por nombre…"
+              value={search}
+              onChange={(e) => {
+                setSearch(e.target.value);
+                setScanMsg(null);
+              }}
+              onKeyDown={onSearchKeyDown}
+              autoFocus
+            />
+            <button className="btn outline" onClick={() => setCamera(true)} title="Leer el código con la cámara">
+              📷 Cámara
+            </button>
+          </div>
+          {scanMsg && <div className={`alert ${scanMsg.ok ? 'ok' : 'error'} small`}>{scanMsg.text}</div>}
           <div className="product-grid">
             {filtered.map((p) => (
               <button
@@ -319,6 +373,8 @@ export default function VentasPage() {
                           inputMode="decimal"
                           value={l.qty}
                           onChange={(e) => updateQty(l.product.id, e.target.value)}
+                          // Con Enter se vuelve al buscador para seguir escaneando.
+                          onKeyDown={(e) => e.key === 'Enter' && searchRef.current?.focus()}
                         />
                         {l.product.unit === 'kg' ? (
                           <select
@@ -459,6 +515,7 @@ export default function VentasPage() {
         </Modal>
       )}
 
+      {camera && <CameraScanner title="Escanear productos" onDetected={onCameraCode} onClose={() => setCamera(false)} />}
       {printing && <Receipt module={module} sale={printing} onDone={stopPrinting} />}
     </>
   );

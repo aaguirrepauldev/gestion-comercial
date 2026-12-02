@@ -312,38 +312,40 @@ export default function VentasPage() {
                         </div>
                       </td>
                       <td className="qty-cell">
-                        <input
-                          className="qty-input"
-                          ref={(el) => (el ? qtyInputs.current.set(l.product.id, el) : qtyInputs.current.delete(l.product.id))}
-                          placeholder={l.product.unit === 'kg' ? (l.mode === '$' ? 'Importe' : 'Gramos') : ''}
-                          inputMode="decimal"
-                          value={l.qty}
-                          onChange={(e) => updateQty(l.product.id, e.target.value)}
-                        />
-                        {l.product.unit === 'kg' ? (
-                          <span className="seg" role="group" aria-label="Cargar por peso o por importe">
-                            {[
-                              ['g', 'Por peso (gramos)'],
-                              ['$', 'Por importe ($)'],
-                            ].map(([m, title]) => {
-                              const on = (l.mode === '$' ? '$' : 'g') === m;
-                              return (
-                                <button
-                                  key={m}
-                                  type="button"
-                                  title={title}
-                                  aria-pressed={on}
-                                  className={on ? 'on' : ''}
-                                  onClick={() => !on && setMode(l.product.id, m)}
-                                >
-                                  {m}
-                                </button>
-                              );
-                            })}
-                          </span>
-                        ) : (
-                          <span className="small muted">u.</span>
-                        )}
+                        <div className="qty-field">
+                          <input
+                            className="qty-input"
+                            ref={(el) => (el ? qtyInputs.current.set(l.product.id, el) : qtyInputs.current.delete(l.product.id))}
+                            placeholder={l.product.unit === 'kg' ? (l.mode === '$' ? 'Importe' : 'Gramos') : ''}
+                            inputMode="decimal"
+                            value={l.qty}
+                            onChange={(e) => updateQty(l.product.id, e.target.value)}
+                          />
+                          {l.product.unit === 'kg' ? (
+                            <span className="seg" role="group" aria-label="Cargar por peso o por importe">
+                              {[
+                                ['g', 'Por peso (gramos)'],
+                                ['$', 'Por importe ($)'],
+                              ].map(([m, title]) => {
+                                const on = (l.mode === '$' ? '$' : 'g') === m;
+                                return (
+                                  <button
+                                    key={m}
+                                    type="button"
+                                    title={title}
+                                    aria-pressed={on}
+                                    className={on ? 'on' : ''}
+                                    onClick={() => !on && setMode(l.product.id, m)}
+                                  >
+                                    {m}
+                                  </button>
+                                );
+                              })}
+                            </span>
+                          ) : (
+                            <span className="small muted">u.</span>
+                          )}
+                        </div>
                         {l.mode === '$' && l.n > 0 && (
                           <div className="small muted">≈ {Math.round(l.n * 1000)} g</div>
                         )}

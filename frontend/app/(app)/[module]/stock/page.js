@@ -1,18 +1,20 @@
 'use client';
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useParams } from 'next/navigation';
 import { moduleApi } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { STOCK_MOVEMENT_TYPES } from '@/lib/constants';
 import { downloadCatalogTemplate, parseCatalog, readTextFile } from '@/lib/csv';
 import { dateTime, money, qty } from '@/lib/format';
+import { beep, findByCode, useScanFocus } from '@/lib/barcode';
+import CameraScanner from '@/components/CameraScanner';
 import { useDebounced } from '@/lib/useDebounced';
 import { useLoad } from '@/lib/useLoad';
 import Modal from '@/components/Modal';
 import { useDialog } from '@/components/ConfirmDialog';
 
-const EMPTY_PRODUCT = { code: '', name: '', category: '', unit: 'unidad', cost: '', price: '', stock: '', min_stock: '', track_stock: 1 };
+const EMPTY_PRODUCT = { code: '', barcode: '', name: '', category: '', unit: 'unidad', cost: '', price: '', stock: '', min_stock: '', track_stock: 1 };
 
 export default function StockPage() {
   const dialog = useDialog();
@@ -25,6 +27,10 @@ export default function StockPage() {
   const [editing, setEditing] = useState(null); // producto (o EMPTY_PRODUCT para alta)
   const [moving, setMoving] = useState(null); // producto al que se le registra un movimiento
   const [importing, setImporting] = useState(false);
+  const [camera, setCamera] = useState(false);
+  const [scanMsg, setScanMsg] = useState(null);
+  const searchRef = useRef(null);
+  useScanFocus(searchRef, !editing && !moving && !importing && !camera);
 
   const debouncedSearch = useDebounced(search.trim());
 
@@ -40,6 +46,50 @@ export default function StockPage() {
     products.reload();
     movements.reload();
   };
+
+  // Escanear en Stock: si el producto existe se abre su movimiento (p. ej. para cargar un ingreso de
+  // mercadería) o su ficha; si no existe, un administrador puede darlo de alta con ese código.
+  async function openByCode(text) {
+    const code = text.trim();
+    if (!code) return false;
+    setScanMsg(null);
+    let found;
+    try {
+      found = findByCode(await moduleApi(module, `/products?all=1&q=${encodeURIComponent(code)}`), code);
+    } catch (err) {
+      setScanMsg({ ok: false, text: err.message });
+      return false;
+    }
+    beep(Boolean(found));
+    if (found) {
+      setSearch('');
+      if (found.active && found.track_stock) setMoving(found);
+      else if (isAdmin) setEditing(found);
+      else setScanMsg({ ok: true, text: `${found.name}: no controla stock.` });
+      return true;
+    }
+    if (
+      isAdmin &&
+      (await dialog.confirm({
+        title: 'Producto no encontrado',
+        message: `No hay ningún producto con el código ${code}. ¿Querés crearlo?`,
+        confirmLabel: 'Crear producto',
+      }))
+    ) {
+      setSearch('');
+      setEditing({ ...EMPTY_PRODUCT, barcode: code });
+      return true;
+    }
+    setScanMsg({ ok: false, text: `No hay ningún producto con el código ${code}.` });
+    return false;
+  }
+
+  async function onSearchKeyDown(e) {
+    if (e.key !== 'Enter') return;
+    e.preventDefault();
+    const input = e.currentTarget;
+    if (!(await openByCode(search))) input.select();
+  }
 
   async function toggleActive(p) {
     if (
@@ -78,12 +128,22 @@ export default function StockPage() {
 
       <section className="card">
         <div className="toolbar">
-          <input
-            className="search"
-            placeholder="Buscar por nombre, código o categoría…"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-          />
+          <div className="scan-row">
+            <input
+              ref={searchRef}
+              className="search"
+              placeholder="Escaneá o buscá un producto…"
+              value={search}
+              onChange={(e) => {
+                setSearch(e.target.value);
+                setScanMsg(null);
+              }}
+              onKeyDown={onSearchKeyDown}
+            />
+            <button className="btn outline" onClick={() => setCamera(true)} title="Leer el código con la cámara">
+              📷 Cámara
+            </button>
+          </div>
           <label className="check">
             <input type="checkbox" checked={onlyLow} onChange={(e) => setOnlyLow(e.target.checked)} /> Solo stock bajo
           </label>
@@ -95,6 +155,7 @@ export default function StockPage() {
           )}
         </div>
 
+        {scanMsg && <div className={`alert ${scanMsg.ok ? 'ok' : 'error'} small`}>{scanMsg.text}</div>}
         {products.error && <div className="alert error">{products.error.message}</div>}
         <table>
           <thead>
@@ -112,7 +173,10 @@ export default function StockPage() {
           <tbody>
             {(products.data ?? []).map((p) => (
               <tr key={p.id} className={p.active ? '' : 'struck'}>
-                <td className="muted">{p.code}</td>
+                <td className="muted">
+                  {p.code}
+                  {p.barcode && <div className="small">{p.barcode}</div>}
+                </td>
                 <td>
                   {p.name} {p.unit === 'kg' && <span className="badge">kg</span>}
                 </td>
@@ -197,6 +261,16 @@ export default function StockPage() {
           }}
         />
       )}
+      {camera && (
+        <CameraScanner
+          title="Buscar producto por código"
+          onDetected={(code) => {
+            setCamera(false);
+            openByCode(code);
+          }}
+          onClose={() => setCamera(false)}
+        />
+      )}
       {importing && <ImportCatalog module={module} onClose={() => setImporting(false)} onImported={refresh} />}
       {moving && (
         <StockMovementForm
@@ -216,7 +290,13 @@ export default function StockPage() {
 
 function ProductForm({ module, product, onClose, onSaved }) {
   const isNew = !product.id;
-  const [form, setForm] = useState({ ...product, code: product.code ?? '', category: product.category ?? '' });
+  const [form, setForm] = useState({
+    ...product,
+    code: product.code ?? '',
+    barcode: product.barcode ?? '',
+    category: product.category ?? '',
+  });
+  const [camera, setCamera] = useState(false);
   const [error, setError] = useState('');
   const set = (field) => (e) => setForm({ ...form, [field]: e.target.value });
 
@@ -245,6 +325,22 @@ function ProductForm({ module, product, onClose, onSaved }) {
         <label>
           Código
           <input value={form.code} onChange={set('code')} />
+        </label>
+        <label>
+          Código de barras
+          <span className="barcode-input">
+            <input
+              value={form.barcode}
+              onChange={set('barcode')}
+              placeholder="Escaneá el producto"
+              inputMode="numeric"
+              // El lector termina con Enter: no tiene que guardar el formulario a medio completar.
+              onKeyDown={(e) => e.key === 'Enter' && e.preventDefault()}
+            />
+            <button type="button" className="btn outline" onClick={() => setCamera(true)} title="Leer con la cámara">
+              📷
+            </button>
+          </span>
         </label>
         <label>
           Categoría
@@ -293,6 +389,16 @@ function ProductForm({ module, product, onClose, onSaved }) {
           <button className="btn primary">Guardar</button>
         </div>
       </form>
+      {camera && (
+        <CameraScanner
+          title="Leer código de barras"
+          onDetected={(code) => {
+            setForm((f) => ({ ...f, barcode: code }));
+            setCamera(false);
+          }}
+          onClose={() => setCamera(false)}
+        />
+      )}
     </Modal>
   );
 }
@@ -413,7 +519,7 @@ function ImportCatalog({ module, onClose, onImported }) {
       {!done && (
         <>
           <p className="muted">
-            Columnas: <strong>nombre</strong> y <strong>precio</strong> (obligatorias), codigo, categoria, unidad
+            Columnas: <strong>nombre</strong> y <strong>precio</strong> (obligatorias), codigo, codigo_barras, categoria, unidad
             (unidad o kg), costo, stock y stock_minimo. Se aceptan precios como 1.234,50. Si el código ya existe, se
             actualizan sus datos pero no el stock (eso se corrige con un movimiento de ajuste).
           </p>
@@ -464,7 +570,10 @@ function ImportCatalog({ module, onClose, onImported }) {
                   <td>
                     <span className={IMPORT_ACTIONS[r.action].className}>{IMPORT_ACTIONS[r.action].label}</span>
                   </td>
-                  <td className="muted">{r.code}</td>
+                  <td className="muted">
+                    {r.code}
+                    {r.barcode && <div className="small">{r.barcode}</div>}
+                  </td>
                   <td>
                     {r.name} {r.unit === 'kg' && <span className="badge">kg</span>}
                   </td>

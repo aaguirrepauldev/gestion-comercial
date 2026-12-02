@@ -179,6 +179,18 @@ tr.struck td .badge { text-decoration: none; }
 .modal-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
 .modal-header h2 { margin: 0; }
 
+/* Lector de códigos de barras */
+.scan-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.scan-row .search { flex: 1; min-width: 200px; }
+.camera-box { position: relative; background: #000; border-radius: 8px; overflow: hidden; aspect-ratio: 4 / 3; }
+.camera-box video { width: 100%; height: 100%; object-fit: cover; display: block; }
+.camera-guide {
+  position: absolute; left: 10%; right: 10%; top: 35%; bottom: 35%;
+  border: 2px solid rgba(255, 255, 255, .85); border-radius: 8px; box-shadow: 0 0 0 999px rgba(0, 0, 0, .25);
+}
+.barcode-input { display: flex; gap: 6px; }
+.barcode-input input { flex: 1; min-width: 0; }
+
 /* Diálogo de confirmación (reemplaza confirm/alert del navegador) */
 .dialog-backdrop { z-index: 20; animation: dialog-fade .12s ease-out; }
 .dialog {

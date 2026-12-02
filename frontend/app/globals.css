@@ -141,7 +141,7 @@ tr.struck td .badge { text-decoration: none; }
 .hint { font-size: 11px; color: var(--muted); text-align: center; line-height: 1.8; }
 
 /* POS */
-.pos { display: grid; grid-template-columns: 1fr 400px; gap: 18px; align-items: start; }
+.pos { display: grid; grid-template-columns: 1fr 480px; gap: 18px; align-items: start; }
 .product-grid {
   display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px;
   margin-top: 14px; max-height: 560px; overflow-y: auto;

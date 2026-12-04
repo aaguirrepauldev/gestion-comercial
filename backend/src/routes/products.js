@@ -24,8 +24,11 @@ function parseProduct(body) {
   const name = String(body.name ?? '').trim();
   if (!name) throw new HttpError(400, 'El nombre es obligatorio');
   const price = round2(toNumber(body.price, 'Precio'));
-  const cost = round2(toNumber(body.cost ?? 0, 'Costo'));
-  const minStock = toNumber(body.min_stock ?? 0, 'Stock mínimo');
+  // Costo y stock mínimo son opcionales: vacíos cuentan como 0 (el stock mínimo se oculta si no se controla stock).
+  const optional = (value) => (value === undefined || value === null || value === '' ? 0 : value);
+  const trackStock = parseFlag(body.track_stock);
+  const cost = round2(toNumber(optional(body.cost), 'Costo'));
+  const minStock = trackStock ? toNumber(optional(body.min_stock), 'Stock mínimo') : 0;
   if (price < 0 || cost < 0 || minStock < 0) throw new HttpError(400, 'Los valores no pueden ser negativos');
   return {
     code: String(body.code ?? '').trim() || null,
@@ -35,7 +38,7 @@ function parseProduct(body) {
     cost,
     price,
     min_stock: minStock,
-    track_stock: parseFlag(body.track_stock),
+    track_stock: trackStock,
   };
 }
 

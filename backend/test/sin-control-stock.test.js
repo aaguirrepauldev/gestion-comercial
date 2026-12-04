@@ -82,6 +82,18 @@ describe('producto sin control de stock (con el rubro controlando)', () => {
     assert.equal(mov.status, 400);
   });
 
+  test('sin controlar stock se crea aunque el stock mínimo y el costo vengan vacíos', async () => {
+    const res = await api.request('POST', avicola('/products'), {
+      token: admin,
+      body: { code: '', name: 'Menudos', category: '', unit: 'kg', cost: '', price: '1500', stock: '', min_stock: '', track_stock: 0 },
+    });
+    assert.equal(res.status, 201, JSON.stringify(res.body));
+    const p = await getProduct(res.body.id);
+    assert.equal(p.track_stock, 0);
+    assert.equal(p.min_stock, 0);
+    assert.equal(p.cost, 0);
+  });
+
   test('editar otros datos no cambia la opción', async () => {
     await api.request('PUT', avicola(`/products/${POLLO}`), { token: admin, body: { price: 3700 } });
     assert.equal((await getProduct(POLLO)).track_stock, 0);

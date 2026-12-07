@@ -36,6 +36,12 @@ export default function Receipt({ module, sale, onDone }) {
         <span>{dateTime(sale.created_at)}</span>
       </div>
       <div>Atendió: {sale.user_name}</div>
+      {sale.cliente_nombre && (
+        <>
+          <div>Cliente: {sale.cliente_nombre}</div>
+          {sale.cliente_direccion && <div>Dirección: {sale.cliente_direccion}</div>}
+        </>
+      )}
       <hr />
       {sale.items.map((i) => (
         <div key={i.id} className="receipt-item">

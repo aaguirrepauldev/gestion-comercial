@@ -12,6 +12,7 @@ import { loadTicket, saveTicket, ticketKey } from '@/lib/ticket';
 import Modal from '@/components/Modal';
 import { useDialog } from '@/components/ConfirmDialog';
 import Receipt from '@/components/Receipt';
+import ClientePicker from '@/components/ClientePicker';
 import SalesTable from '@/components/SalesTable';
 
 export default function VentasPage() {
@@ -23,6 +24,7 @@ export default function VentasPage() {
   const sales = useLoad(() => moduleApi(module, '/sales'), [module]);
   const settings = useLoad(() => moduleApi(module, '/settings'), [module]);
   const cuentas = useLoad(() => api('/cuentas'), []);
+  const clientes = useLoad(() => api('/clientes'), []);
   const controlStock = Boolean(settings.data?.control_stock);
   const [savingSetting, setSavingSetting] = useState(false);
 
@@ -33,6 +35,7 @@ export default function VentasPage() {
   const [cart, setCart] = useState(saved.cart); // [{ product, qty: string }]
   const [payment, setPayment] = useState(saved.payment);
   const [cuentaId, setCuentaId] = useState(saved.cuentaId); // cuenta que recibió la transferencia
+  const [cliente, setCliente] = useState(saved.cliente); // cliente (opcional) de la venta
   const [message, setMessage] = useState(null);
   const [busy, setBusy] = useState(false);
   const [detail, setDetail] = useState(null);
@@ -44,8 +47,8 @@ export default function VentasPage() {
 
   // Guarda el ticket en cada cambio (al cobrar o vaciarlo queda borrado).
   useEffect(() => {
-    saveTicket(storageKey, { cart, payment, cuentaId });
-  }, [storageKey, cart, payment, cuentaId]);
+    saveTicket(storageKey, { cart, payment, cuentaId, cliente });
+  }, [storageKey, cart, payment, cuentaId, cliente]);
 
   // Si se cobra o se cambia el ticket en otra pestaña del navegador, esta lo sigue (evita cobrarlo dos veces).
   useEffect(() => {
@@ -55,6 +58,7 @@ export default function VentasPage() {
       setCart(t.cart);
       setPayment(t.payment);
       setCuentaId(t.cuentaId);
+      setCliente(t.cliente);
     };
     window.addEventListener('storage', onStorage);
     return () => window.removeEventListener('storage', onStorage);
@@ -71,6 +75,12 @@ export default function VentasPage() {
       return same ? c : next;
     });
   }, [products.data]);
+
+  // El cliente guardado en el ticket toma sus datos actuales; si lo dieron de baja, se saca.
+  useEffect(() => {
+    if (!clientes.data) return;
+    setCliente((c) => (c ? (clientes.data.find((x) => x.id === c.id) ?? null) : c));
+  }, [clientes.data]);
 
   // Recuerda en este equipo si se imprime el comprobante al cobrar.
   useEffect(() => {
@@ -157,6 +167,7 @@ export default function VentasPage() {
     if (!ok) return;
     setCart([]);
     setCuentaId('');
+    setCliente(null);
     setMessage(null);
   }
 
@@ -169,12 +180,14 @@ export default function VentasPage() {
         body: {
           payment_method: payment,
           ...(cuentaElegida && { cuenta_id: Number(cuentaElegida) }),
+          ...(cliente && { cliente_id: cliente.id }),
           items: lines.map((l) => ({ product_id: l.product.id, qty: l.n, ...(l.importe !== undefined && { importe: l.importe }) })),
         },
       });
       setCart([]);
       // Cada transferencia pide elegir la cuenta de nuevo, para no anotarla en la equivocada.
       setCuentaId('');
+      setCliente(null);
       setMessage({ type: 'ok', text: `Venta #${sale.numero} registrada por ${money(sale.total)}`, sale });
       if (autoPrint) setPrinting(sale);
       products.reload();
@@ -183,6 +196,7 @@ export default function VentasPage() {
       setMessage({ type: 'error', text: err.message });
       // Si dieron de baja una cuenta mientras tanto, se actualiza la lista.
       if (payment === 'transferencia') cuentas.reload();
+      if (cliente) clientes.reload();
     } finally {
       setBusy(false);
     }
@@ -368,6 +382,14 @@ export default function VentasPage() {
             <strong>{money(total)}</strong>
           </div>
 
+          <ClientePicker
+            clientes={clientes.data ?? []}
+            value={cliente}
+            onChange={setCliente}
+            onCreated={clientes.reload}
+            disabled={cashClosed}
+          />
+
           <div className="payment-methods">
             {Object.entries(PAYMENT_METHODS).map(([key, label]) => (
               <button
@@ -443,6 +465,12 @@ export default function VentasPage() {
             {time(detail.created_at)} · {detail.user_name} · {paymentLabel(detail)}
             {detail.status === 'anulada' && <span className="badge danger"> Anulada por {detail.cancelled_by_name}</span>}
           </p>
+          {detail.cliente_nombre && (
+            <p>
+              Cliente: <strong>{detail.cliente_nombre}</strong>
+              {detail.cliente_direccion && <span className="muted"> · {detail.cliente_direccion}</span>}
+            </p>
+          )}
           <table>
             <tbody>
               {detail.items.map((i) => (

@@ -328,4 +328,26 @@ export const migrations = [
       ALTER TABLE sales ADD COLUMN cuenta_nombre TEXT;
       `),
   },
+  {
+    // Clientes del negocio (compartidos entre sus rubros). Una venta puede llevar un cliente; guarda una
+    // copia de su nombre y dirección para que el comprobante no cambie si después se edita el cliente.
+    name: 'clientes y cliente de cada venta',
+    up: (db) =>
+      db.exec(`
+      CREATE TABLE clientes (
+        id         INTEGER PRIMARY KEY AUTOINCREMENT,
+        negocio_id INTEGER NOT NULL REFERENCES negocios(id) ON DELETE CASCADE,
+        nombre     TEXT NOT NULL,
+        apellido   TEXT NOT NULL,
+        direccion  TEXT,
+        telefono   TEXT,
+        active     INTEGER NOT NULL DEFAULT 1,
+        created_at TEXT NOT NULL
+      );
+      CREATE INDEX ix_clientes_negocio ON clientes(negocio_id);
+      ALTER TABLE sales ADD COLUMN cliente_id INTEGER REFERENCES clientes(id);
+      ALTER TABLE sales ADD COLUMN cliente_nombre TEXT;
+      ALTER TABLE sales ADD COLUMN cliente_direccion TEXT;
+      `),
+  },
 ];

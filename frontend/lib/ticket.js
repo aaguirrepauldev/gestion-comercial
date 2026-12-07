@@ -4,7 +4,7 @@ const PREFIX = 'gc_ticket';
 
 export const ticketKey = (user, module) => `${PREFIX}:${user.negocio?.id ?? user.negocio?.slug ?? '-'}:${user.id}:${module}`;
 
-const EMPTY = { cart: [], payment: 'efectivo', cuentaId: '' };
+const EMPTY = { cart: [], payment: 'efectivo', cuentaId: '', cliente: null };
 
 export function loadTicket(key) {
   try {
@@ -14,15 +14,21 @@ export function loadTicket(key) {
     const cart = Array.isArray(t.cart)
       ? t.cart.filter((l) => l?.product?.id != null && typeof l.qty === 'string')
       : [];
-    return { cart, payment: typeof t.payment === 'string' ? t.payment : EMPTY.payment, cuentaId: String(t.cuentaId ?? '') };
+    const cliente = t.cliente?.id != null ? t.cliente : null;
+    return {
+      cart,
+      payment: typeof t.payment === 'string' ? t.payment : EMPTY.payment,
+      cuentaId: String(t.cuentaId ?? ''),
+      cliente,
+    };
   } catch {
     return EMPTY;
   }
 }
 
-export function saveTicket(key, { cart, payment, cuentaId }) {
+export function saveTicket(key, { cart, payment, cuentaId, cliente }) {
   try {
-    if (cart.length === 0 && payment === EMPTY.payment && !cuentaId) localStorage.removeItem(key);
-    else localStorage.setItem(key, JSON.stringify({ cart, payment, cuentaId }));
+    if (cart.length === 0 && payment === EMPTY.payment && !cuentaId && !cliente) localStorage.removeItem(key);
+    else localStorage.setItem(key, JSON.stringify({ cart, payment, cuentaId, cliente }));
   } catch {}
 }

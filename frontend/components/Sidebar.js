@@ -55,6 +55,7 @@ export default function Sidebar() {
             {NAV.map((item) => (
               <Fragment key={item.path}>{link(`/${current}${item.path}`, item.icon, item.label)}</Fragment>
             ))}
+            {link('/clientes', '🧑', 'Clientes')}
             {user.role === 'admin' && link('/usuarios', '👥', 'Usuarios')}
             {user.role === 'admin' && link('/cuentas', '🏦', 'Cuentas')}
             {user.role === 'admin' && link('/suscripcion', '💳', 'Mi suscripción')}

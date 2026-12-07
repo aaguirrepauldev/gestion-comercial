@@ -97,6 +97,7 @@ Los tres primeros son del "Negocio de ejemplo", activo por 30 días.
 - **Stock**: alta/edición/desactivación de productos (admin), ingresos de mercadería, egresos por merma/vencimiento, ajuste por recuento (admin), alerta de stock mínimo e historial de movimientos (kardex). **Importar CSV** (admin): carga masiva del catálogo con plantilla descargable y vista previa que valida cada fila antes de importar; si el código ya existe actualiza los datos del producto sin tocar su stock.
 - **Caja**: apertura con monto inicial, ingresos/retiros de efectivo, resumen por medio de pago, cierre con efectivo contado y cálculo de diferencia, historial de cierres con detalle.
 - **Cuentas para transferencias** (admin): cuentas del negocio (Mercado Pago, bancos…), cada una con su alias o su CBU/CVU (uno de los dos; del CBU el desplegable muestra los últimos 4 números). Al cobrar con transferencia el vendedor elige en un desplegable la cuenta que recibió la plata; la venta la guarda y se ve en el listado, el comprobante y la caja (transferencias por cuenta). Las cuentas se editan o se dan de baja, no se borran, y las ventas viejas conservan el nombre que tenían. Si el negocio no cargó ninguna, se cobra igual sin elegir.
+- **Clientes**: alta, edición, búsqueda y baja de los clientes del negocio (nombre, apellido, dirección y teléfono), compartidos por todos sus rubros. Los carga cualquier usuario. En **Ventas** se puede elegir un cliente para la venta (opcional) o darlo de alta ahí mismo: la venta guarda su nombre y dirección, que salen en el comprobante, el detalle y el listado de ventas, y no cambian si después se edita el cliente.
 - **Usuarios** (admin): alta, edición, roles (`admin` / `vendedor`), módulos habilitados, desactivación y cambio de contraseña. Solo los del propio negocio.
 - **Mi suscripción** (admin): estado, vencimiento, datos para transferir y pagos registrados.
 - **Plataforma** (superadmin): negocios, alta manual, registrar pagos, suspender/reactivar, usuarios de cada negocio y blanqueo de claves, copia de la base.
@@ -131,6 +132,7 @@ GET  /api/auth/registro                  → { habilitado, dias_prueba }
 POST /api/auth/registro                  { negocio, modules, contacto, name, username, password } → { token, user }
 GET|POST /api/users        PUT /api/users/:id                       (admin, de su negocio)
 GET  /api/cuentas?all=1    POST /api/cuentas    PUT /api/cuentas/:id   { nombre, alias, cbu, active } (escribir: admin)
+GET  /api/clientes?q=&all=1   GET /api/clientes/:id   POST /api/clientes   PUT /api/clientes/:id   { nombre, apellido, direccion, telefono, active }
 GET  /api/suscripcion                                               (estado, datos de transferencia, pagos)
 
 /api/plataforma/...                                                 (superadmin)
@@ -146,7 +148,7 @@ GET  /api/backup                                                    (superadmin)
   POST products/import              { rows: [{ code, name, category, unit, cost, price, stock, min_stock }], dry_run }
   GET  products/movements?product_id=&limit=
   GET  sales?date=YYYY-MM-DD | ?session_id=      GET sales/:id
-  POST sales                        { items: [{ product_id, qty }], payment_method, cuenta_id (con transferencia) }
+  POST sales                        { items: [{ product_id, qty }], payment_method, cuenta_id (con transferencia), cliente_id (opcional) }
   POST sales/:id/cancel                                             (admin)
   GET  cash/current   GET cash/history   GET cash/:id
   POST cash/open { opening_amount }   POST cash/movements { type, amount, description }

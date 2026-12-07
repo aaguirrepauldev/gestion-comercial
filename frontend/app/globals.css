@@ -132,6 +132,9 @@ tr.struck td .badge { text-decoration: none; }
 .alert.ok { background: #dcfce7; color: var(--ok); }
 .alert.warn { background: #fef3c7; color: var(--warn); }
 .alert-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.alert-row .alert-text { flex: 1; }
+.alert-close { background: none; border: 0; color: inherit; cursor: pointer; font-size: 14px; line-height: 1; padding: 4px 6px; border-radius: 6px; opacity: .7; }
+.alert-close:hover, .alert-close:focus-visible { opacity: 1; background: rgba(0, 0, 0, .06); }
 .row-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
 
 /* Login */

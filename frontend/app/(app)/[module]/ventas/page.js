@@ -37,6 +37,7 @@ export default function VentasPage() {
   const [cuentaId, setCuentaId] = useState(saved.cuentaId); // cuenta que recibió la transferencia
   const [cliente, setCliente] = useState(saved.cliente); // cliente (opcional) de la venta
   const [message, setMessage] = useState(null);
+  const [messageHover, setMessageHover] = useState(false);
   const [busy, setBusy] = useState(false);
   const [detail, setDetail] = useState(null);
   const qtyInputs = useRef(new Map()); // product_id -> input de cantidad del ticket
@@ -81,6 +82,17 @@ export default function VentasPage() {
     if (!clientes.data) return;
     setCliente((c) => (c ? (clientes.data.find((x) => x.id === c.id) ?? null) : c));
   }, [clientes.data]);
+
+  // El aviso de venta registrada se cierra solo a los 5 segundos. Mientras el mouse está encima o se está
+  // imprimiendo el comprobante, la cuenta se frena y vuelve a empezar al salir. Los errores quedan hasta cerrarlos.
+  useEffect(() => {
+    if (message?.type !== 'ok' || messageHover || printing) return;
+    const t = setTimeout(() => setMessage(null), 5000);
+    return () => clearTimeout(t);
+  }, [message, messageHover, printing]);
+  useEffect(() => {
+    if (!message) setMessageHover(false);
+  }, [message]);
 
   // Recuerda en este equipo si se imprime el comprobante al cobrar.
   useEffect(() => {
@@ -424,13 +436,21 @@ export default function VentasPage() {
           )}
 
           {message && (
-            <div className={`alert ${message.type} alert-row`}>
-              <span>{message.text}</span>
+            <div
+              className={`alert ${message.type} alert-row`}
+              role={message.type === 'error' ? 'alert' : 'status'}
+              onMouseEnter={() => setMessageHover(true)}
+              onMouseLeave={() => setMessageHover(false)}
+            >
+              <span className="alert-text">{message.text}</span>
               {message.sale && (
                 <button className="btn outline small" onClick={() => setPrinting(message.sale)}>
                   Imprimir comprobante
                 </button>
               )}
+              <button className="alert-close" aria-label="Cerrar aviso" title="Cerrar" onClick={() => setMessage(null)}>
+                ✕
+              </button>
             </div>
           )}
 

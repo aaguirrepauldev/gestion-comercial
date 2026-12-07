@@ -7,7 +7,7 @@ export const SLUG_RE = /^[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])$/;
 // Rutas de la web y de la API que no pueden usarse como código de un negocio.
 export const RESERVED_SLUGS = new Set([
   ...MODULES,
-  'api', 'login', 'logout', 'registro', 'usuarios', 'plataforma', 'suscripcion', 'verificar-email',
+  'api', 'login', 'logout', 'registro', 'usuarios', 'plataforma', 'suscripcion', 'verificar-email', 'cuentas', 'clientes',
   'admin', 'superadmin', 'ayuda', 'soporte', 'precios', 'contacto', 'index', 'static', 'assets', 'public',
   'www', 'app', 'web', 'negocio', 'negocios', '404', '500',
 ]);

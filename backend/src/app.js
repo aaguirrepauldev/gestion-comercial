@@ -13,6 +13,7 @@ import salesRoutes from './routes/sales.js';
 import cashRoutes from './routes/cash.js';
 import settingsRoutes from './routes/settings.js';
 import cuentasRoutes from './routes/cuentas.js';
+import clientesRoutes from './routes/clientes.js';
 import dashboardRoutes from './routes/dashboard.js';
 import backupRoutes from './routes/backup.js';
 import suscripcionRoutes from './routes/suscripcion.js';
@@ -33,6 +34,7 @@ app.use('/api/auth', authRoutes);
 const tenant = [requireAuth, requireNegocio, requireWritable];
 app.use('/api/users', ...tenant, requireAdmin, userRoutes);
 app.use('/api/cuentas', ...tenant, cuentasRoutes);
+app.use('/api/clientes', ...tenant, clientesRoutes);
 app.use('/api/suscripcion', requireAuth, requireNegocio, suscripcionRoutes);
 
 // Panel del dueño de la plataforma. La copia completa de la base tiene los datos de todos los negocios,

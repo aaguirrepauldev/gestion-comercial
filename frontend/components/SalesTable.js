@@ -11,6 +11,7 @@ export default function SalesTable({ sales, onSelect }) {
           <th>#</th>
           <th>Hora</th>
           <th>Vendedor</th>
+          <th>Cliente</th>
           <th>Medio de pago</th>
           <th className="num">Ítems</th>
           <th className="num">Total</th>
@@ -23,6 +24,7 @@ export default function SalesTable({ sales, onSelect }) {
             <td>{s.numero}</td>
             <td>{time(s.created_at)}</td>
             <td>{s.user_name}</td>
+            <td>{s.cliente_nombre ?? <span className="muted">—</span>}</td>
             <td>{paymentLabel(s)}</td>
             <td className="num">{s.items_count}</td>
             <td className="num">{money(s.total)}</td>

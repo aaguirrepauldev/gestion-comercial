@@ -294,3 +294,23 @@ button.link { background: none; border: 0; padding: 0; color: var(--accent); cur
 /* Cuenta que recibió la transferencia, en el ticket de Ventas */
 .cuenta-select { margin-bottom: 12px; }
 .cuenta-select select { width: 100%; }
+
+/* Cliente (opcional) del ticket en Ventas */
+.cliente-picker { display: flex; flex-direction: column; gap: 4px; margin-bottom: 12px; }
+.cliente-buscar { position: relative; display: flex; gap: 6px; }
+.cliente-buscar input { flex: 1; min-width: 0; }
+.cliente-elegido {
+  display: flex; justify-content: space-between; align-items: center; gap: 8px;
+  padding: 6px 10px; border: 1px solid var(--border); border-radius: 8px;
+}
+.cliente-opciones {
+  position: absolute; top: calc(100% + 4px); left: 0; right: 0; z-index: 20; margin: 0; padding: 4px;
+  list-style: none; background: #fff; border: 1px solid var(--border); border-radius: 8px;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.12); max-height: 260px; overflow-y: auto;
+}
+.cliente-opciones li.muted { padding: 6px 8px; }
+.cliente-opciones button {
+  display: block; width: 100%; text-align: left; padding: 6px 8px; border: 0; border-radius: 6px;
+  background: none; font: inherit; cursor: pointer;
+}
+.cliente-opciones button:hover { background: #f3f4f6; }

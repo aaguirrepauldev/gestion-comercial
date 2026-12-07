@@ -6,6 +6,7 @@ import { HttpError, normalizeQty, round2, round3, toNumber } from '../util.js';
 import { getOpenSession } from './cash.js';
 import { getModuleSettings } from '../settings.js';
 import { cuentaLabel, getCuenta, hasActiveCuentas } from './cuentas.js';
+import { clienteLabel, getCliente } from './clientes.js';
 
 const router = Router({ mergeParams: true });
 
@@ -67,7 +68,7 @@ function lineSubtotal(product, qty, importe) {
 
 router.post('/', (req, res) => {
   const { module } = req.params;
-  const { items, payment_method, cuenta_id } = req.body ?? {};
+  const { items, payment_method, cuenta_id, cliente_id } = req.body ?? {};
   if (!Array.isArray(items) || items.length === 0) throw new HttpError(400, 'La venta no tiene productos');
   if (!PAYMENT_METHODS.includes(payment_method)) throw new HttpError(400, 'Medio de pago inválido');
 
@@ -81,6 +82,12 @@ router.post('/', (req, res) => {
     } else if (hasActiveCuentas(req.negocioId)) {
       throw new HttpError(400, 'Elegí la cuenta que recibió la transferencia');
     }
+  }
+  // El cliente es opcional; si viene, tiene que ser un cliente activo del negocio.
+  let cliente = null;
+  if (cliente_id !== undefined && cliente_id !== null && cliente_id !== '') {
+    cliente = getCliente(req.negocioId, cliente_id);
+    if (!cliente || !cliente.active) throw new HttpError(400, 'El cliente elegido no existe o está dado de baja');
   }
   const session = getOpenSession(req.negocioId, module);
   if (!session) throw new HttpError(409, 'La caja está cerrada. Abrí la caja antes de vender.');
@@ -123,13 +130,15 @@ router.post('/', (req, res) => {
     const id = Number(
       db
         .prepare(
-          `INSERT INTO sales (negocio_id, module, numero, session_id, user_id, total, payment_method, cuenta_id, cuenta_nombre, created_at)
-           SELECT ?1, ?2, COALESCE(MAX(numero), 0) + 1, ?3, ?4, ?5, ?6, ?7, ?8, now_local()
+          `INSERT INTO sales (negocio_id, module, numero, session_id, user_id, total, payment_method, cuenta_id, cuenta_nombre,
+             cliente_id, cliente_nombre, cliente_direccion, created_at)
+           SELECT ?1, ?2, COALESCE(MAX(numero), 0) + 1, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, now_local()
            FROM sales WHERE negocio_id = ?1 AND module = ?2`
         )
         .run(
           req.negocioId, module, session.id, req.user.id, total, payment_method,
-          cuenta?.id ?? null, cuenta ? cuentaLabel(cuenta) : null
+          cuenta?.id ?? null, cuenta ? cuentaLabel(cuenta) : null,
+          cliente?.id ?? null, cliente ? clienteLabel(cliente) : null, cliente?.direccion ?? null
         ).lastInsertRowid
     );
     const insertItem = db.prepare(

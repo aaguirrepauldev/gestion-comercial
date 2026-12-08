@@ -41,6 +41,7 @@ export default function VentasPage() {
   const [messageHover, setMessageHover] = useState(false);
   const [busy, setBusy] = useState(false);
   const [detail, setDetail] = useState(null);
+  const [editingPayment, setEditingPayment] = useState(false); // formulario para cambiar el medio de pago abierto
   const qtyInputs = useRef(new Map()); // product_id -> input de cantidad del ticket
   const [focusId, setFocusId] = useState(null);
   const [printing, setPrinting] = useState(null); // venta cuyo comprobante se está imprimiendo
@@ -477,11 +478,20 @@ export default function VentasPage() {
 
       <section className="card">
         <h2>Ventas de hoy</h2>
-        <SalesTable sales={sales.data ?? []} onSelect={async (s) => setDetail(await moduleApi(module, `/sales/${s.id}`))} />
+        <SalesTable sales={sales.data ?? []} onSelect={async (s) => {
+            setEditingPayment(false);
+            setDetail(await moduleApi(module, `/sales/${s.id}`));
+          }} />
       </section>
 
       {detail && (
-        <Modal title={`Venta #${detail.numero}`} onClose={() => setDetail(null)}>
+        <Modal
+          title={`Venta #${detail.numero}`}
+          onClose={() => {
+            setEditingPayment(false);
+            setDetail(null);
+          }}
+        >
           <p className="muted">
             {time(detail.created_at)} · {detail.user_name} · {paymentLabel(detail)}
             {detail.status === 'anulada' && <span className="badge danger"> Anulada por {detail.cancelled_by_name}</span>}
@@ -514,18 +524,26 @@ export default function VentasPage() {
               Imprimir comprobante
             </button>
             {user.role === 'admin' && detail.status === 'completada' && (
-              <button className="btn danger" onClick={() => cancelSale(detail)}>
-                Anular venta
-              </button>
+              <>
+                <button className="btn outline" disabled={editingPayment} onClick={() => setEditingPayment(true)}>
+                  Cambiar medio de pago
+                </button>
+                {/* La acción destructiva va aparte, a la derecha. */}
+                <button className="btn danger push-end" onClick={() => cancelSale(detail)}>
+                  Anular venta
+                </button>
+              </>
             )}
           </div>
-          {user.role === 'admin' && detail.status === 'completada' && (
+          {editingPayment && user.role === 'admin' && detail.status === 'completada' && (
             <CambiarMedioPago
-              key={`${detail.id}-${detail.payment_changes?.length ?? 0}`}
+              key={detail.id}
               module={module}
               sale={detail}
               cuentas={cuentas.data ?? []}
+              onCancel={() => setEditingPayment(false)}
               onChanged={(updated) => {
+                setEditingPayment(false);
                 setDetail(updated);
                 sales.reload();
                 cash.reload();

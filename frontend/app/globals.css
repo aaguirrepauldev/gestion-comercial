@@ -343,3 +343,9 @@ button.link { background: none; border: 0; padding: 0; color: var(--accent); cur
 .medio-pago-edit { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--border, #e5e7eb); }
 .medio-pago-edit h3 { margin: 0 0 8px; }
 .medio-pago-historial { margin: 4px 0 12px; padding-left: 18px; }
+/* Empuja un botón (p. ej. la acción destructiva) al extremo derecho de su fila. */
+.row-actions .push-end { margin-left: auto; }
+@media (max-width: 520px) {
+  .row-actions > .btn { flex: 1 1 100%; }
+  .row-actions .push-end { margin-left: 0; }
+}

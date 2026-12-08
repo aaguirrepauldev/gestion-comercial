@@ -2,6 +2,9 @@
 const BASE_URL =
   process.env.NEXT_PUBLIC_API_URL ?? (process.env.NODE_ENV === 'production' ? '/api' : 'http://localhost:4000/api');
 const TOKEN_KEY = 'gc_token';
+// Si el servidor no contesta (caído, reiniciando o en pleno deploy), el pedido se corta en lugar de
+// dejar la pantalla en "Cargando…" para siempre.
+const TIMEOUT_MS = 20_000;
 
 export const getToken = () => (typeof window === 'undefined' ? null : localStorage.getItem(TOKEN_KEY));
 export const setToken = (token) => localStorage.setItem(TOKEN_KEY, token);
@@ -19,8 +22,10 @@ async function request(path, { method = 'GET', body } = {}) {
       method,
       headers,
       body: body !== undefined ? JSON.stringify(body) : undefined,
+      signal: AbortSignal.timeout(TIMEOUT_MS),
     });
-  } catch {
+  } catch (err) {
+    if (err?.name === 'TimeoutError') throw new Error('El servidor no responde. Probá de nuevo en un momento.');
     throw new Error('No se pudo conectar con el servidor');
   }
   if (!res.ok) await fail(path, res);

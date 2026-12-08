@@ -98,6 +98,7 @@ Los tres primeros son del "Negocio de ejemplo", activo por 30 días.
 - **Caja**: apertura con monto inicial, ingresos/retiros de efectivo, resumen por medio de pago, cierre con efectivo contado y cálculo de diferencia, historial de cierres con detalle.
 - **Cuentas para transferencias** (admin): cuentas del negocio (Mercado Pago, bancos…), cada una con su alias o su CBU/CVU (uno de los dos; del CBU el desplegable muestra los últimos 4 números). Al cobrar con transferencia el vendedor elige en un desplegable la cuenta que recibió la plata; la venta la guarda y se ve en el listado, el comprobante y la caja (transferencias por cuenta). Las cuentas se editan o se dan de baja, no se borran, y las ventas viejas conservan el nombre que tenían. Si el negocio no cargó ninguna, se cobra igual sin elegir.
 - **Clientes**: alta, edición, búsqueda y baja de los clientes del negocio (nombre, apellido, dirección y teléfono), compartidos por todos sus rubros. Los carga cualquier usuario. En **Ventas** se puede elegir un cliente para la venta (opcional) o darlo de alta ahí mismo: la venta guarda su nombre y dirección, que salen en el comprobante, el detalle y el listado de ventas, y no cambian si después se edita el cliente.
+- **Analíticas de clientes** (Clientes → Analíticas): por período (30 días a todo), cuántos clientes compraron, sus pedidos, lo facturado y cada cuántos días vuelven; medios de pago que usan; productos que más piden; y una tabla por cliente con frecuencia, último pedido, medio de pago preferido y estado (*al día*, *atrasado* si ya tardó más del doble de lo habitual, o *un pedido*). Tocando un cliente se ve su ficha: productos que suele pedir, medios de pago y últimos pedidos. Cuentan solo las ventas completadas con cliente, de los rubros que ve el usuario.
 - **Usuarios** (admin): alta, edición, roles (`admin` / `vendedor`), módulos habilitados, desactivación y cambio de contraseña. Solo los del propio negocio.
 - **Mi suscripción** (admin): estado, vencimiento, datos para transferir y pagos registrados.
 - **Plataforma** (superadmin): negocios, alta manual, registrar pagos, suspender/reactivar, usuarios de cada negocio y blanqueo de claves, copia de la base.
@@ -133,6 +134,7 @@ POST /api/auth/registro                  { negocio, modules, contacto, name, use
 GET|POST /api/users        PUT /api/users/:id                       (admin, de su negocio)
 GET  /api/cuentas?all=1    POST /api/cuentas    PUT /api/cuentas/:id   { nombre, alias, cbu, active } (escribir: admin)
 GET  /api/clientes?q=&all=1   GET /api/clientes/:id   POST /api/clientes   PUT /api/clientes/:id   { nombre, apellido, direccion, telefono, active }
+GET  /api/clientes/analiticas?dias=30|90|180|365|0   GET /api/clientes/:id/analiticas?dias=
 GET  /api/suscripcion                                               (estado, datos de transferencia, pagos)
 
 /api/plataforma/...                                                 (superadmin)

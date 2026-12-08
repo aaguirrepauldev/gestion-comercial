@@ -81,11 +81,11 @@ describe('cambiar el medio de pago de una venta', () => {
 
   test('las analíticas de clientes toman el medio nuevo', async () => {
     const cliente = (
-      await api.request('POST', '/clientes', { token: admin, body: { nombre: 'Ana', apellido: 'Pérez' } })
+      await api.request('POST', '/modules/libreria/clientes', { token: admin, body: { nombre: 'Ana', apellido: 'Pérez' } })
     ).body;
     const venta = (await sell({ cliente_id: cliente.id })).body;
     await changePayment(venta.id, { payment_method: 'credito' });
-    const { body } = await api.request('GET', `/clientes/${cliente.id}/analiticas`, { token: admin });
+    const { body } = await api.request('GET', `/modules/libreria/clientes/${cliente.id}/analiticas`, { token: admin });
     const medios = JSON.stringify(body);
     assert.ok(medios.includes('credito'));
     assert.ok(!medios.includes('"efectivo"'));

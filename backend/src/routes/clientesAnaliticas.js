@@ -5,7 +5,7 @@ import { addDays, daysBetween, todayLocal } from '../time.js';
 import { clienteLabel, getCliente } from './clientes.js';
 
 // Analíticas de lo que compran los clientes: cada cuánto vuelven, qué productos se llevan y cómo pagan.
-// Solo cuentan las ventas completadas que tienen un cliente asociado, de los rubros que el usuario ve.
+// Solo cuentan las ventas completadas que tienen un cliente asociado, del rubro.
 
 const PERIODOS = [30, 90, 180, 365, 0]; // días; 0 = desde siempre
 
@@ -17,15 +17,14 @@ function scope(req) {
   const dias = PERIODOS.includes(Number(req.query.dias)) ? Number(req.query.dias) : 90;
   const hoy = todayLocal();
   const desde = dias ? addDays(hoy, -(dias - 1)) : null;
-  const modules = req.user.modules;
   // Filtro común a todas las consultas; `s` es el alias de la tabla sales.
   const where = [
     's.negocio_id = ?',
     "s.status = 'completada'",
-    `s.module IN (${modules.map(() => '?').join(',') || 'NULL'})`,
+    's.module = ?',
     ...(desde ? ['date(s.created_at) >= ?'] : []),
   ].join(' AND ');
-  const args = [req.negocioId, ...modules, ...(desde ? [desde] : [])];
+  const args = [req.negocioId, req.params.module, ...(desde ? [desde] : [])];
   return { dias, desde, hoy, where, args };
 }
 
@@ -58,7 +57,7 @@ function mediosPreferidos(where, args) {
   return preferido;
 }
 
-const router = Router();
+const router = Router({ mergeParams: true });
 
 router.get('/analiticas', (req, res) => {
   const { dias, desde, hoy, where, args } = scope(req);
@@ -141,7 +140,7 @@ router.get('/analiticas', (req, res) => {
 });
 
 router.get('/:id/analiticas', (req, res) => {
-  const cliente = getCliente(req.negocioId, req.params.id);
+  const cliente = getCliente(req.negocioId, req.params.module, req.params.id);
   if (!cliente) throw new HttpError(404, 'Cliente no encontrado');
   const base = scope(req);
   const where = `${base.where} AND s.cliente_id = ?`;

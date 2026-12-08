@@ -371,4 +371,33 @@ export const migrations = [
       CREATE INDEX ix_sale_payment_changes_sale ON sale_payment_changes(sale_id);
       `),
   },
+  {
+    // Cada cliente pertenece a un rubro (los pedidos y productos de una librería y una avícola no se
+    // parecen). Los que ya existían van al rubro donde compraron; si compraron en varios se copian a cada
+    // uno y sus ventas pasan a la copia de ese rubro. Los que no tienen ventas van al primer rubro del negocio.
+    name: 'clientes por rubro',
+    up: (db) => {
+      db.exec('ALTER TABLE clientes ADD COLUMN module TEXT');
+      const firstModule = db.prepare('SELECT modules FROM negocios WHERE id = ?');
+      const salesModules = db.prepare(
+        'SELECT module, COUNT(*) AS n FROM sales WHERE cliente_id = ? GROUP BY module ORDER BY n DESC, module'
+      );
+      const setModule = db.prepare('UPDATE clientes SET module = ? WHERE id = ?');
+      const copy = db.prepare(
+        `INSERT INTO clientes (negocio_id, module, nombre, apellido, direccion, telefono, active, created_at)
+         SELECT negocio_id, ?, nombre, apellido, direccion, telefono, active, created_at FROM clientes WHERE id = ?`
+      );
+      const moveSales = db.prepare('UPDATE sales SET cliente_id = ? WHERE cliente_id = ? AND module = ?');
+      for (const c of db.prepare('SELECT id, negocio_id FROM clientes').all()) {
+        const mods = salesModules.all(c.id).map((r) => r.module);
+        if (mods.length === 0) {
+          const negocio = firstModule.get(c.negocio_id);
+          mods.push((negocio?.modules ?? '').split(',').filter(Boolean)[0] ?? 'libreria');
+        }
+        setModule.run(mods[0], c.id);
+        for (const m of mods.slice(1)) moveSales.run(copy.run(m, c.id).lastInsertRowid, c.id, m);
+      }
+      db.exec('CREATE INDEX ix_clientes_negocio_module ON clientes(negocio_id, module)');
+    },
+  },
 ];

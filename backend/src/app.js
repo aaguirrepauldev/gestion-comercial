@@ -35,8 +35,6 @@ app.use('/api/auth', authRoutes);
 const tenant = [requireAuth, requireNegocio, requireWritable];
 app.use('/api/users', ...tenant, requireAdmin, userRoutes);
 app.use('/api/cuentas', ...tenant, cuentasRoutes);
-// Las analíticas van antes para que /clientes/analiticas no se tome como el id de un cliente.
-app.use('/api/clientes', ...tenant, clientesAnaliticasRoutes, clientesRoutes);
 app.use('/api/suscripcion', requireAuth, requireNegocio, suscripcionRoutes);
 
 // Panel del dueño de la plataforma. La copia completa de la base tiene los datos de todos los negocios,
@@ -52,6 +50,8 @@ moduleRouter.use('/products', productRoutes);
 moduleRouter.use('/sales', salesRoutes);
 moduleRouter.use('/cash', cashRoutes);
 moduleRouter.use('/settings', settingsRoutes);
+// Las analíticas van antes para que /clientes/analiticas no se tome como el id de un cliente.
+moduleRouter.use('/clientes', clientesAnaliticasRoutes, clientesRoutes);
 app.use('/api/modules/:module', moduleRouter);
 
 app.use('/api', (_req, _res, next) => next(new HttpError(404, 'Ruta no encontrada')));

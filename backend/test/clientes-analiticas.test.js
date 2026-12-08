@@ -28,8 +28,8 @@ before(async () => {
   });
   otroNegocio = reg.body.token;
 
-  perez = (await api.request('POST', '/clientes', { token: admin, body: { nombre: 'Juan', apellido: 'Pérez' } })).body;
-  gomez = (await api.request('POST', '/clientes', { token: admin, body: { nombre: 'Ana', apellido: 'Gómez' } })).body;
+  perez = (await api.request('POST', '/modules/libreria/clientes', { token: admin, body: { nombre: 'Juan', apellido: 'Pérez' } })).body;
+  gomez = (await api.request('POST', '/modules/avicola/clientes', { token: admin, body: { nombre: 'Ana', apellido: 'Gómez' } })).body;
 
   // Pérez: 3 pedidos en librería, hace 20, 10 y 0 días (cada 10 días), casi siempre en efectivo y siempre cuaderno.
   const pedidosPerez = [
@@ -66,17 +66,19 @@ const get = async (url, token = admin) => {
 };
 
 describe('analíticas de clientes', () => {
-  test('resumen, frecuencia y estado de cada cliente', async () => {
-    const data = await get('/clientes/analiticas?dias=90');
-    assert.equal(data.periodo.dias, 90);
-    assert.equal(data.resumen.clientes, 2);
-    assert.equal(data.resumen.pedidos, 5);
-    assert.equal(data.resumen.ventas, 6);
-    assert.equal(data.resumen.recurrentes, 2);
-    assert.equal(data.resumen.frecuencia_promedio_dias, 10);
-    assert.equal(data.resumen.atrasados, 1);
+  const LIB = '/modules/libreria/clientes';
+  const AVI = '/modules/avicola/clientes';
 
-    const [p, g] = data.clientes;
+  test('resumen, frecuencia y estado de cada cliente, por rubro', async () => {
+    const data = await get(`${LIB}/analiticas?dias=90`);
+    assert.equal(data.periodo.dias, 90);
+    assert.equal(data.resumen.clientes, 1);
+    assert.equal(data.resumen.pedidos, 3);
+    assert.equal(data.resumen.ventas, 4);
+    assert.equal(data.resumen.recurrentes, 1);
+    assert.equal(data.resumen.frecuencia_promedio_dias, 10);
+    assert.equal(data.resumen.atrasados, 0);
+    const [p] = data.clientes;
     assert.equal(p.nombre, 'Pérez, Juan');
     assert.equal(p.pedidos, 3);
     assert.equal(p.total, 3500 * 4 + 700 * 3);
@@ -84,16 +86,22 @@ describe('analíticas de clientes', () => {
     assert.equal(p.dias_sin_comprar, 0);
     assert.equal(p.medio_preferido, 'efectivo');
     assert.equal(p.estado, 'al_dia');
+
+    const avi = await get(`${AVI}/analiticas?dias=90`);
+    assert.equal(avi.resumen.clientes, 1);
+    assert.equal(avi.resumen.pedidos, 2);
+    assert.equal(avi.resumen.atrasados, 1);
+    const [g] = avi.clientes;
     assert.equal(g.nombre, 'Gómez, Ana');
     assert.equal(g.dias_sin_comprar, 50);
     assert.equal(g.estado, 'atrasado');
   });
 
   test('medios de pago y productos más pedidos por clientes', async () => {
-    const data = await get('/clientes/analiticas?dias=90');
+    const data = await get(`${LIB}/analiticas?dias=90`);
     assert.deepEqual(
       data.medios_pago.map((m) => [m.payment_method, m.pedidos]),
-      [['debito', 3], ['efectivo', 2]]
+      [['efectivo', 2], ['debito', 1]]
     );
     assert.equal(data.productos[0].name, 'Cuaderno Rivadavia ABC 50 hojas');
     assert.equal(data.productos[0].pedidos, 3);
@@ -101,15 +109,15 @@ describe('analíticas de clientes', () => {
   });
 
   test('el período filtra los pedidos viejos', async () => {
-    const data = await get('/clientes/analiticas?dias=30');
-    assert.deepEqual(data.clientes.map((c) => c.nombre), ['Pérez, Juan']);
+    assert.deepEqual((await get(`${LIB}/analiticas?dias=30`)).clientes.map((c) => c.nombre), ['Pérez, Juan']);
+    assert.deepEqual((await get(`${AVI}/analiticas?dias=30`)).clientes, []);
     // Un período inválido usa el de 90 días.
-    assert.equal((await get('/clientes/analiticas?dias=7')).periodo.dias, 90);
-    assert.equal((await get('/clientes/analiticas?dias=0')).periodo.desde, null);
+    assert.equal((await get(`${LIB}/analiticas?dias=7`)).periodo.dias, 90);
+    assert.equal((await get(`${LIB}/analiticas?dias=0`)).periodo.desde, null);
   });
 
   test('detalle de un cliente: productos que suele pedir, medios de pago y últimos pedidos', async () => {
-    const data = await get(`/clientes/${perez.id}/analiticas?dias=90`);
+    const data = await get(`${LIB}/${perez.id}/analiticas?dias=90`);
     assert.equal(data.cliente.label, 'Pérez, Juan');
     assert.equal(data.resumen.pedidos, 3);
     assert.equal(data.resumen.frecuencia_dias, 10);
@@ -122,17 +130,16 @@ describe('analíticas de clientes', () => {
     assert.equal(data.pedidos[0].payment_method, 'debito');
   });
 
-  test('cada vendedor ve solo los pedidos de sus rubros', async () => {
-    const data = await get('/clientes/analiticas?dias=90', vendLibreria);
-    assert.deepEqual(data.clientes.map((c) => c.nombre), ['Pérez, Juan']);
-    const gomezLib = await get(`/clientes/${gomez.id}/analiticas?dias=90`, vendLibreria);
-    assert.equal(gomezLib.resumen.pedidos, 0);
+  test('un cliente de otro rubro no se ve, y cada vendedor entra solo a sus rubros', async () => {
+    assert.equal((await api.request('GET', `${LIB}/${gomez.id}/analiticas`, { token: admin })).status, 404);
+    assert.equal((await api.request('GET', `${AVI}/analiticas`, { token: vendLibreria })).status, 403);
+    assert.deepEqual((await get(`${LIB}/analiticas?dias=90`, vendLibreria)).clientes.map((c) => c.nombre), ['Pérez, Juan']);
   });
 
   test('otro negocio no ve nada', async () => {
-    const data = await get('/clientes/analiticas', otroNegocio);
+    const data = await get(`${LIB}/analiticas`, otroNegocio);
     assert.equal(data.resumen.pedidos, 0);
     assert.deepEqual(data.clientes, []);
-    assert.equal((await api.request('GET', `/clientes/${perez.id}/analiticas`, { token: otroNegocio })).status, 404);
+    assert.equal((await api.request('GET', `${LIB}/${perez.id}/analiticas`, { token: otroNegocio })).status, 404);
   });
 });

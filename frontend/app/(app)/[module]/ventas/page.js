@@ -25,7 +25,7 @@ export default function VentasPage() {
   const sales = useLoad(() => moduleApi(module, '/sales'), [module]);
   const settings = useLoad(() => moduleApi(module, '/settings'), [module]);
   const cuentas = useLoad(() => api('/cuentas'), []);
-  const clientes = useLoad(() => api('/clientes'), []);
+  const clientes = useLoad(() => moduleApi(module, '/clientes'), [module]);
   const controlStock = Boolean(settings.data?.control_stock);
   const [savingSetting, setSavingSetting] = useState(false);
 

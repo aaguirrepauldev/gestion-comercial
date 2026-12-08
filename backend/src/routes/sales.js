@@ -92,10 +92,10 @@ router.post('/', (req, res) => {
   const { items, payment_method, cuenta_id, cliente_id } = req.body ?? {};
   if (!Array.isArray(items) || items.length === 0) throw new HttpError(400, 'La venta no tiene productos');
   const cuenta = validatePayment(req.negocioId, payment_method, cuenta_id);
-  // El cliente es opcional; si viene, tiene que ser un cliente activo del negocio.
+  // El cliente es opcional; si viene, tiene que ser un cliente activo del rubro.
   let cliente = null;
   if (cliente_id !== undefined && cliente_id !== null && cliente_id !== '') {
-    cliente = getCliente(req.negocioId, cliente_id);
+    cliente = getCliente(req.negocioId, module, cliente_id);
     if (!cliente || !cliente.active) throw new HttpError(400, 'El cliente elegido no existe o está dado de baja');
   }
   const session = getOpenSession(req.negocioId, module);

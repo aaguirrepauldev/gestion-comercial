@@ -47,3 +47,6 @@ export const ESTADOS_NEGOCIO = {
   vencido: { label: 'Vencido', badge: 'danger' },
   suspendido: { label: 'Suspendido', badge: 'danger' },
 };
+
+// Último rubro en el que estuvo el usuario (para marcarlo en la barra en las pantallas del negocio).
+export const LAST_MODULE_KEY = 'gc_last_module';

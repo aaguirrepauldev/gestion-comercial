@@ -338,3 +338,8 @@ button.link { background: none; border: 0; padding: 0; color: var(--accent); cur
 .modal .stats { margin-bottom: 4px; }
 .modal .stats .card { margin-bottom: 12px; padding: 12px; }
 .modal .stats .stat strong { font-size: 18px; }
+
+/* Cambiar el medio de pago de una venta ya registrada */
+.medio-pago-edit { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--border, #e5e7eb); }
+.medio-pago-edit h3 { margin: 0 0 8px; }
+.medio-pago-historial { margin: 4px 0 12px; padding-left: 18px; }

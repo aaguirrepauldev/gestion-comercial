@@ -14,6 +14,7 @@ import { useDialog } from '@/components/ConfirmDialog';
 import Receipt from '@/components/Receipt';
 import ClientePicker from '@/components/ClientePicker';
 import SalesTable from '@/components/SalesTable';
+import CambiarMedioPago, { CambiosMedioPago } from '@/components/CambiarMedioPago';
 
 export default function VentasPage() {
   const dialog = useDialog();
@@ -485,6 +486,7 @@ export default function VentasPage() {
             {time(detail.created_at)} · {detail.user_name} · {paymentLabel(detail)}
             {detail.status === 'anulada' && <span className="badge danger"> Anulada por {detail.cancelled_by_name}</span>}
           </p>
+          <CambiosMedioPago changes={detail.payment_changes} />
           {detail.cliente_nombre && (
             <p>
               Cliente: <strong>{detail.cliente_nombre}</strong>
@@ -517,6 +519,19 @@ export default function VentasPage() {
               </button>
             )}
           </div>
+          {user.role === 'admin' && detail.status === 'completada' && (
+            <CambiarMedioPago
+              key={`${detail.id}-${detail.payment_changes?.length ?? 0}`}
+              module={module}
+              sale={detail}
+              cuentas={cuentas.data ?? []}
+              onChanged={(updated) => {
+                setDetail(updated);
+                sales.reload();
+                cash.reload();
+              }}
+            />
+          )}
         </Modal>
       )}
 

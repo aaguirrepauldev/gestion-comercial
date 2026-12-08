@@ -1,0 +1,106 @@
+import { after, before, describe, test } from 'node:test';
+import assert from 'node:assert/strict';
+import { startServer } from './helpers.js';
+
+// Después de cobrar, un admin puede corregir el medio de pago de la venta. La caja y las analíticas se recalculan.
+const CUADERNO = 1; // librería, por unidad
+
+let api, admin, vendedor, mp, nacion;
+const libreria = (path) => `/modules/libreria${path}`;
+const sell = (body = {}) =>
+  api.request('POST', libreria('/sales'), {
+    token: vendedor,
+    body: { payment_method: 'efectivo', items: [{ product_id: CUADERNO, qty: 1 }], ...body },
+  });
+const changePayment = (id, body, token = admin) =>
+  api.request('PUT', libreria(`/sales/${id}/payment`), { token, body });
+const caja = async () => (await api.request('GET', libreria('/cash/current'), { token: vendedor })).body;
+const byMethod = (summary) => Object.fromEntries(summary.sales_by_method.map((m) => [m.payment_method, m.count]));
+
+before(async () => {
+  api = await startServer();
+  admin = await api.login('admin', 'admin123');
+  vendedor = await api.login('libreria', 'libreria123');
+  await api.request('POST', libreria('/cash/open'), { token: vendedor, body: { opening_amount: 0 } });
+  mp = (await api.request('POST', '/cuentas', { token: admin, body: { nombre: 'Mercado Pago', alias: 'negocio.mp' } })).body;
+  nacion = (await api.request('POST', '/cuentas', { token: admin, body: { nombre: 'Banco Nación', cbu: '0110599520000012345678' } })).body;
+});
+after(() => api.close());
+
+describe('cambiar el medio de pago de una venta', () => {
+  test('un vendedor no puede cambiarlo', async () => {
+    const venta = (await sell()).body;
+    const res = await changePayment(venta.id, { payment_method: 'debito' }, vendedor);
+    assert.equal(res.status, 403);
+    assert.equal((await api.request('GET', libreria(`/sales/${venta.id}`), { token: admin })).body.payment_method, 'efectivo');
+  });
+
+  test('el admin lo cambia, queda el historial y la caja se recalcula', async () => {
+    const antes = await caja();
+    const venta = (await sell()).body;
+    const res = await changePayment(venta.id, { payment_method: 'transferencia', cuenta_id: mp.id });
+    assert.equal(res.status, 200);
+    assert.equal(res.body.payment_method, 'transferencia');
+    assert.equal(res.body.cuenta_id, mp.id);
+    assert.equal(res.body.cuenta_nombre, 'Mercado Pago · negocio.mp');
+    assert.equal(res.body.payment_changes.length, 1);
+    assert.equal(res.body.payment_changes[0].from_method, 'efectivo');
+    assert.equal(res.body.payment_changes[0].to_method, 'transferencia');
+    assert.equal(res.body.payment_changes[0].user_name, 'Administrador');
+
+    const despues = await caja();
+    assert.equal(despues.cash_sales, antes.cash_sales);
+    assert.equal(despues.expected_cash, antes.expected_cash);
+    assert.ok(despues.transfers_by_account.some((t) => t.cuenta_id === mp.id && t.count === 1));
+
+    // De transferencia a otra cuenta, y después a débito (se borra la cuenta).
+    const otraCuenta = await changePayment(venta.id, { payment_method: 'transferencia', cuenta_id: nacion.id });
+    assert.equal(otraCuenta.body.cuenta_nombre, 'Banco Nación · …5678');
+    const debito = await changePayment(venta.id, { payment_method: 'debito', cuenta_id: nacion.id });
+    assert.equal(debito.status, 200);
+    assert.equal(debito.body.cuenta_id, null);
+    assert.equal(debito.body.cuenta_nombre, null);
+    assert.equal(debito.body.payment_changes.length, 3);
+    assert.equal(byMethod(await caja()).debito, 1);
+  });
+
+  test('valida el medio de pago y la cuenta', async () => {
+    const venta = (await sell()).body;
+    assert.equal((await changePayment(venta.id, { payment_method: 'cheque' })).status, 400);
+    assert.equal((await changePayment(venta.id, { payment_method: 'transferencia' })).status, 400); // falta la cuenta
+    assert.equal((await changePayment(venta.id, { payment_method: 'transferencia', cuenta_id: 999 })).status, 400);
+    assert.equal((await changePayment(venta.id, { payment_method: 'efectivo' })).status, 400); // ya es efectivo
+    assert.equal((await changePayment(999999, { payment_method: 'debito' })).status, 404);
+  });
+
+  test('no se cambia una venta anulada', async () => {
+    const venta = (await sell()).body;
+    await api.request('POST', libreria(`/sales/${venta.id}/cancel`), { token: admin });
+    assert.equal((await changePayment(venta.id, { payment_method: 'debito' })).status, 409);
+  });
+
+  test('las analíticas de clientes toman el medio nuevo', async () => {
+    const cliente = (
+      await api.request('POST', '/clientes', { token: admin, body: { nombre: 'Ana', apellido: 'Pérez' } })
+    ).body;
+    const venta = (await sell({ cliente_id: cliente.id })).body;
+    await changePayment(venta.id, { payment_method: 'credito' });
+    const { body } = await api.request('GET', `/clientes/${cliente.id}/analiticas`, { token: admin });
+    const medios = JSON.stringify(body);
+    assert.ok(medios.includes('credito'));
+    assert.ok(!medios.includes('"efectivo"'));
+  });
+
+  test('con la caja cerrada no se puede mover plata desde o hacia efectivo, pero sí entre los otros medios', async () => {
+    const efectivo = (await sell()).body;
+    const tarjeta = (await sell({ payment_method: 'debito' })).body;
+    const { expected_cash } = await caja();
+    await api.request('POST', libreria('/cash/close'), { token: vendedor, body: { counted_cash: expected_cash } });
+
+    assert.equal((await changePayment(efectivo.id, { payment_method: 'debito' })).status, 409);
+    assert.equal((await changePayment(tarjeta.id, { payment_method: 'efectivo' })).status, 409);
+    const res = await changePayment(tarjeta.id, { payment_method: 'credito' });
+    assert.equal(res.status, 200);
+    assert.equal(res.body.payment_method, 'credito');
+  });
+});

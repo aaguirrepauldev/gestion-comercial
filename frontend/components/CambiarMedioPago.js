@@ -7,8 +7,8 @@ import { dateTime, paymentLabel } from '@/lib/format';
 
 // Corrige el medio de pago de una venta ya registrada (solo admin; el backend lo valida igual).
 // `cuentas` son las cuentas activas para transferencias del negocio.
-export default function CambiarMedioPago({ module, sale, cuentas, onChanged }) {
-  const [open, setOpen] = useState(false);
+// El botón que lo abre está en la fila de acciones del detalle; este es el formulario.
+export default function CambiarMedioPago({ module, sale, cuentas, onChanged, onCancel }) {
   const [payment, setPayment] = useState(sale.payment_method);
   const [cuentaId, setCuentaId] = useState(sale.cuenta_id ? String(sale.cuenta_id) : '');
   const [busy, setBusy] = useState(false);
@@ -29,23 +29,12 @@ export default function CambiarMedioPago({ module, sale, cuentas, onChanged }) {
         method: 'PUT',
         body: { payment_method: payment, ...(cuentaElegida && { cuenta_id: Number(cuentaElegida) }) },
       });
-      setOpen(false);
       onChanged(updated);
     } catch (err) {
       setError(err.message);
     } finally {
       setBusy(false);
     }
-  }
-
-  if (!open) {
-    return (
-      <div className="row-actions">
-        <button className="btn outline" onClick={() => setOpen(true)}>
-          Cambiar medio de pago
-        </button>
-      </div>
-    );
   }
 
   return (
@@ -85,7 +74,7 @@ export default function CambiarMedioPago({ module, sale, cuentas, onChanged }) {
         <button className="btn primary" disabled={busy || faltaCuenta || sinCambios} onClick={save}>
           {busy ? 'Guardando…' : 'Guardar'}
         </button>
-        <button className="btn ghost" disabled={busy} onClick={() => setOpen(false)}>
+        <button className="btn ghost" disabled={busy} onClick={onCancel}>
           Cancelar
         </button>
       </div>

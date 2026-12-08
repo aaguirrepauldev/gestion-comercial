@@ -9,9 +9,10 @@ import ClientesAnaliticas from '@/components/ClientesAnaliticas';
 
 // Clientes del negocio, compartidos por todos sus rubros. En Ventas se puede elegir uno para que su nombre
 // y dirección salgan en el comprobante. Un cliente que ya no se usa se da de baja (no se borra).
-// La pestaña Analíticas muestra cada cuánto compra cada cliente, qué productos pide y cómo paga.
+// Se abre en el Listado, para ver enseguida los clientes cargados. La pestaña Analíticas muestra cada cuánto
+// compra cada cliente, qué productos pide y cómo paga.
 export default function ClientesPage() {
-  const [tab, setTab] = useState('analiticas');
+  const [tab, setTab] = useState('listado');
   const [search, setSearch] = useState('');
   const q = useDebounced(search.trim());
   const clientes = useLoad(() => api(`/clientes?all=1${q ? `&q=${encodeURIComponent(q)}` : ''}`), [q]);
@@ -30,8 +31,8 @@ export default function ClientesPage() {
 
       <div className="tabs" role="tablist">
         {[
-          ['analiticas', '📊 Analíticas'],
           ['listado', '📇 Listado'],
+          ['analiticas', '📊 Analíticas'],
         ].map(([key, label]) => (
           <button
             key={key}

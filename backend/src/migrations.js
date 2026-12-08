@@ -350,4 +350,25 @@ export const migrations = [
       ALTER TABLE sales ADD COLUMN cliente_direccion TEXT;
       `),
   },
+  {
+    // Cambios del medio de pago de una venta ya registrada (solo los hace un admin). Guarda el medio y la
+    // cuenta anteriores y nuevos, quién lo cambió y cuándo, para que quede el rastro.
+    name: 'historial de cambios de medio de pago',
+    up: (db) =>
+      db.exec(`
+      CREATE TABLE sale_payment_changes (
+        id                  INTEGER PRIMARY KEY AUTOINCREMENT,
+        sale_id             INTEGER NOT NULL REFERENCES sales(id),
+        from_method         TEXT NOT NULL,
+        from_cuenta_id      INTEGER,
+        from_cuenta_nombre  TEXT,
+        to_method           TEXT NOT NULL,
+        to_cuenta_id        INTEGER,
+        to_cuenta_nombre    TEXT,
+        user_id             INTEGER NOT NULL REFERENCES users(id),
+        created_at          TEXT NOT NULL
+      );
+      CREATE INDEX ix_sale_payment_changes_sale ON sale_payment_changes(sale_id);
+      `),
+  },
 ];

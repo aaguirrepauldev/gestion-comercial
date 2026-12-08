@@ -21,6 +21,12 @@ function getSale(req, id) {
     .get(Number(id), req.negocioId, req.params.module);
   if (!sale) throw new HttpError(404, 'Venta no encontrada');
   sale.items = db.prepare('SELECT * FROM sale_items WHERE sale_id = ? ORDER BY id').all(sale.id);
+  sale.payment_changes = db
+    .prepare(
+      `SELECT c.*, u.name AS user_name FROM sale_payment_changes c JOIN users u ON u.id = c.user_id
+       WHERE c.sale_id = ? ORDER BY c.id`
+    )
+    .all(sale.id);
   return sale;
 }
 
@@ -66,23 +72,26 @@ function lineSubtotal(product, qty, importe) {
   return monto;
 }
 
+// Valida el medio de pago y devuelve la cuenta que recibió la transferencia (o null).
+// Con transferencia se guarda en qué cuenta del negocio entró la plata. Si el negocio todavía no cargó
+// ninguna cuenta, se puede cobrar igual sin elegirla.
+function validatePayment(negocioId, paymentMethod, cuentaId) {
+  if (!PAYMENT_METHODS.includes(paymentMethod)) throw new HttpError(400, 'Medio de pago inválido');
+  if (paymentMethod !== 'transferencia') return null;
+  if (cuentaId !== undefined && cuentaId !== null && cuentaId !== '') {
+    const cuenta = getCuenta(negocioId, cuentaId);
+    if (!cuenta || !cuenta.active) throw new HttpError(400, 'La cuenta elegida no existe o está dada de baja');
+    return cuenta;
+  }
+  if (hasActiveCuentas(negocioId)) throw new HttpError(400, 'Elegí la cuenta que recibió la transferencia');
+  return null;
+}
+
 router.post('/', (req, res) => {
   const { module } = req.params;
   const { items, payment_method, cuenta_id, cliente_id } = req.body ?? {};
   if (!Array.isArray(items) || items.length === 0) throw new HttpError(400, 'La venta no tiene productos');
-  if (!PAYMENT_METHODS.includes(payment_method)) throw new HttpError(400, 'Medio de pago inválido');
-
-  // Con transferencia se guarda en qué cuenta del negocio entró la plata. Si el negocio todavía no cargó
-  // ninguna cuenta, se puede cobrar igual sin elegirla.
-  let cuenta = null;
-  if (payment_method === 'transferencia') {
-    if (cuenta_id !== undefined && cuenta_id !== null && cuenta_id !== '') {
-      cuenta = getCuenta(req.negocioId, cuenta_id);
-      if (!cuenta || !cuenta.active) throw new HttpError(400, 'La cuenta elegida no existe o está dada de baja');
-    } else if (hasActiveCuentas(req.negocioId)) {
-      throw new HttpError(400, 'Elegí la cuenta que recibió la transferencia');
-    }
-  }
+  const cuenta = validatePayment(req.negocioId, payment_method, cuenta_id);
   // El cliente es opcional; si viene, tiene que ser un cliente activo del negocio.
   let cliente = null;
   if (cliente_id !== undefined && cliente_id !== null && cliente_id !== '') {
@@ -181,6 +190,40 @@ router.post('/:id/cancel', requireAdmin, (req, res) => {
     db.prepare(
       "UPDATE sales SET status = 'anulada', cancelled_by = ?, cancelled_at = now_local() WHERE id = ?"
     ).run(req.user.id, sale.id);
+  });
+  res.json(getSale(req, sale.id));
+});
+
+// Cambia el medio de pago de una venta ya registrada (p. ej. se cobró con débito y se cargó efectivo).
+// Solo un admin. Los totales de la caja y las analíticas de clientes se calculan desde la venta, así que
+// se actualizan solos. Una caja cerrada ya se contó: ahí no se permite mover plata hacia o desde efectivo,
+// porque cambiaría el efectivo esperado de un arqueo ya hecho.
+router.put('/:id/payment', requireAdmin, (req, res) => {
+  const sale = getSale(req, req.params.id);
+  if (sale.status === 'anulada') throw new HttpError(409, 'No se puede cambiar el medio de pago de una venta anulada');
+  const { payment_method, cuenta_id } = req.body ?? {};
+  const cuenta = validatePayment(req.negocioId, payment_method, cuenta_id);
+  const cuentaId = cuenta?.id ?? null;
+  if (payment_method === sale.payment_method && cuentaId === sale.cuenta_id) {
+    throw new HttpError(400, 'La venta ya tiene ese medio de pago');
+  }
+  const session = db.prepare('SELECT status FROM cash_sessions WHERE id = ?').get(sale.session_id);
+  if (session.status !== 'abierta' && (sale.payment_method === 'efectivo' || payment_method === 'efectivo')) {
+    throw new HttpError(
+      409,
+      'La caja de esta venta ya está cerrada: no se puede pasar a efectivo ni sacarla de efectivo porque cambiaría el arqueo'
+    );
+  }
+  const cuentaNombre = cuenta ? cuentaLabel(cuenta) : null;
+  tx(() => {
+    db.prepare(
+      `INSERT INTO sale_payment_changes (sale_id, from_method, from_cuenta_id, from_cuenta_nombre,
+         to_method, to_cuenta_id, to_cuenta_nombre, user_id, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, now_local())`
+    ).run(sale.id, sale.payment_method, sale.cuenta_id, sale.cuenta_nombre, payment_method, cuentaId, cuentaNombre, req.user.id);
+    db.prepare('UPDATE sales SET payment_method = ?, cuenta_id = ?, cuenta_nombre = ? WHERE id = ?').run(
+      payment_method, cuentaId, cuentaNombre, sale.id
+    );
   });
   res.json(getSale(req, sale.id));
 });

@@ -8,6 +8,7 @@ import { useLoad } from '@/lib/useLoad';
 import Modal from '@/components/Modal';
 import { negocioLink } from '@/lib/negocio';
 import PasswordInput from '@/components/PasswordInput';
+import { copyText } from '@/lib/clipboard';
 
 const EMPTY_USER = { username: '', name: '', password: '', role: 'vendedor', modules: [], active: true };
 
@@ -79,11 +80,10 @@ function LinkNegocio({ slug }) {
   const link = negocioLink(slug);
 
   async function copy() {
-    try {
-      await navigator.clipboard.writeText(link);
+    if (await copyText(link)) {
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
-    } catch {}
+    }
   }
 
   return (

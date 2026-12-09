@@ -1,9 +1,10 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import { api } from '@/lib/api';
+import { useParams } from 'next/navigation';
+import { moduleApi } from '@/lib/api';
 import { useLoad } from '@/lib/useLoad';
-import { MODULES, PAYMENT_METHODS } from '@/lib/constants';
+import { PAYMENT_METHODS } from '@/lib/constants';
 import { dateTime, day, money, qty } from '@/lib/format';
 import Modal from '@/components/Modal';
 
@@ -90,7 +91,8 @@ export default function ClientesAnaliticas() {
   const [dias, setDias] = useState(90);
   const [orden, setOrden] = useState('pedidos');
   const [detalle, setDetalle] = useState(null);
-  const { data, error } = useLoad(() => api(`/clientes/analiticas?dias=${dias}`), [dias]);
+  const { module } = useParams();
+  const { data, error } = useLoad(() => moduleApi(module, `/clientes/analiticas?dias=${dias}`), [module, dias]);
 
   const clientes = useMemo(() => [...(data?.clientes ?? [])].sort(ORDENES[orden].fn), [data, orden]);
   const atrasados = useMemo(
@@ -275,7 +277,11 @@ export default function ClientesAnaliticas() {
 // Ficha de un cliente: cada cuánto compra, qué suele llevar, cómo paga y sus últimos pedidos.
 function ClienteAnalitica({ cliente, diasInicial, onClose }) {
   const [dias, setDias] = useState(diasInicial);
-  const { data, error } = useLoad(() => api(`/clientes/${cliente.id}/analiticas?dias=${dias}`), [cliente.id, dias]);
+  const { module } = useParams();
+  const { data, error } = useLoad(
+    () => moduleApi(module, `/clientes/${cliente.id}/analiticas?dias=${dias}`),
+    [module, cliente.id, dias],
+  );
   const r = data?.resumen;
 
   return (
@@ -354,7 +360,6 @@ function ClienteAnalitica({ cliente, diasInicial, onClose }) {
             <thead>
               <tr>
                 <th>Fecha</th>
-                <th>Rubro</th>
                 <th>#</th>
                 <th>Medio de pago</th>
                 <th className="num">Ítems</th>
@@ -365,7 +370,6 @@ function ClienteAnalitica({ cliente, diasInicial, onClose }) {
               {data.pedidos.map((s) => (
                 <tr key={s.id}>
                   <td>{dateTime(s.created_at)}</td>
-                  <td>{MODULES[s.module]?.name ?? s.module}</td>
                   <td>{s.numero}</td>
                   <td>
                     {medio(s.payment_method)}

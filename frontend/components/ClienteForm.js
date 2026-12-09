@@ -1,13 +1,15 @@
 'use client';
 
 import { useState } from 'react';
-import { api } from '@/lib/api';
+import { useParams } from 'next/navigation';
+import { moduleApi } from '@/lib/api';
 import Modal from '@/components/Modal';
 
 export const EMPTY_CLIENTE = { nombre: '', apellido: '', direccion: '', telefono: '', active: true };
 
-// Alta o edición de un cliente. Se usa en la sección Clientes y, para dar de alta uno al vuelo, en Ventas.
+// Alta o edición de un cliente del rubro actual. Se usa en la sección Clientes y, para dar de alta uno al vuelo, en Ventas.
 export default function ClienteForm({ initial = EMPTY_CLIENTE, onClose, onSaved }) {
+  const { module } = useParams();
   const isNew = !initial.id;
   const [form, setForm] = useState(initial);
   const [error, setError] = useState('');
@@ -26,7 +28,7 @@ export default function ClienteForm({ initial = EMPTY_CLIENTE, onClose, onSaved 
         telefono: form.telefono ?? '',
         active: form.active,
       };
-      const cliente = await api(isNew ? '/clientes' : `/clientes/${initial.id}`, { method: isNew ? 'POST' : 'PUT', body });
+      const cliente = await moduleApi(module, isNew ? '/clientes' : `/clientes/${initial.id}`, { method: isNew ? 'POST' : 'PUT', body });
       onSaved(cliente);
     } catch (err) {
       setError(err.message);

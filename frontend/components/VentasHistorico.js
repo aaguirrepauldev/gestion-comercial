@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { moduleApi } from '@/lib/api';
 import { useLoad } from '@/lib/useLoad';
 import { PAYMENT_METHODS } from '@/lib/constants';
@@ -18,6 +18,7 @@ const AGRUPACIONES = [
   ['mes', 'Por mes'],
 ];
 const MEDIOS = Object.keys(PAYMENT_METHODS);
+const POR_PAGINA = 15;
 
 const mesLabel = (d) => {
   const s = new Date(`${d}T12:00:00`).toLocaleDateString('es-AR', { month: 'long', year: 'numeric' });
@@ -52,6 +53,7 @@ export default function VentasHistorico({ module }) {
   const [rango, setRango] = useState({ desde: '', hasta: '' }); // vacío = rango por defecto del servidor
   const [diaAbierto, setDiaAbierto] = useState(null);
   const [venta, setVenta] = useState(null); // detalle de una venta del día abierto
+  const [pagina, setPagina] = useState(0);
 
   const query = new URLSearchParams({ agrupar, ...(rango.desde && { desde: rango.desde }), ...(rango.hasta && { hasta: rango.hasta }) });
   const { data, error, loading } = useLoad(() => moduleApi(module, `/sales/historico?${query}`), [module, query.toString()]);
@@ -74,7 +76,12 @@ export default function VentasHistorico({ module }) {
   };
 
   const periodos = data ? [...data.periodos].reverse() : []; // el más reciente arriba
-  const max = Math.max(1, ...periodos.map((p) => p.total));
+  const max = Math.max(1, ...periodos.map((p) => p.total)); // la escala de las barras es la de todo el rango
+  // Cada consulta nueva (otra agrupación o rango) vuelve a la primera página.
+  useEffect(() => setPagina(0), [data]);
+  const paginas = Math.max(1, Math.ceil(periodos.length / POR_PAGINA));
+  const actual = Math.min(pagina, paginas - 1);
+  const visibles = periodos.slice(actual * POR_PAGINA, (actual + 1) * POR_PAGINA);
   const t = data?.totales;
 
   return (
@@ -155,7 +162,7 @@ export default function VentasHistorico({ module }) {
                   </tr>
                 </thead>
                 <tbody>
-                  {periodos.map((p) => (
+                  {visibles.map((p) => (
                     <tr key={p.periodo} onClick={() => abrir(p)} title={agrupar === 'dia' ? 'Ver las ventas del día' : 'Ver por día'}>
                       <td>
                         {periodoLabel(agrupar, p)}
@@ -180,7 +187,7 @@ export default function VentasHistorico({ module }) {
                 </tbody>
                 <tfoot>
                   <tr>
-                    <th>Total</th>
+                    <th>Total{paginas > 1 && <span className="muted"> (todo el rango)</span>}</th>
                     <th className="num">{t.ventas}</th>
                     {MEDIOS.map((m) => (
                       <th key={m} className="num">{money(t.medios[m]?.total)}</th>
@@ -191,6 +198,31 @@ export default function VentasHistorico({ module }) {
                 </tfoot>
               </table>
             </div>
+            {paginas > 1 && (
+              <nav className="pager" aria-label="Páginas del histórico">
+                <button className="btn outline small" disabled={actual === 0} onClick={() => setPagina(0)} title="Primera página">
+                  «
+                </button>
+                <button className="btn outline small" disabled={actual === 0} onClick={() => setPagina(actual - 1)}>
+                  ‹ Anterior
+                </button>
+                <span className="small muted">
+                  Página {actual + 1} de {paginas} · {actual * POR_PAGINA + 1}–{actual * POR_PAGINA + visibles.length} de{' '}
+                  {periodos.length}
+                </span>
+                <button className="btn outline small" disabled={actual === paginas - 1} onClick={() => setPagina(actual + 1)}>
+                  Siguiente ›
+                </button>
+                <button
+                  className="btn outline small"
+                  disabled={actual === paginas - 1}
+                  onClick={() => setPagina(paginas - 1)}
+                  title="Última página"
+                >
+                  »
+                </button>
+              </nav>
+            )}
           </section>
         </div>
       )}

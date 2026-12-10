@@ -409,3 +409,4 @@ table.historico .bar-track { display: block; }
 }
 .historico-inicio { margin: 8px 0 18px; }
 .historico-inicio > h2 { margin-bottom: 12px; }
+.pager { display: flex; align-items: center; justify-content: center; gap: 8px; margin-top: 14px; flex-wrap: wrap; }

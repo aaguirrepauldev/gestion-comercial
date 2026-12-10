@@ -1,0 +1,214 @@
+'use client';
+
+import { useState } from 'react';
+import { moduleApi } from '@/lib/api';
+import { useLoad } from '@/lib/useLoad';
+import { PAYMENT_METHODS } from '@/lib/constants';
+import { day, money, shortDay } from '@/lib/format';
+import Modal from '@/components/Modal';
+import SalesTable from '@/components/SalesTable';
+
+// Histórico de ventas del rubro (solo administradores): por día, semana o mes, con totales y desglose
+// por medio de pago. Las anuladas no suman; se muestran aparte.
+
+const AGRUPACIONES = [
+  ['dia', 'Por día'],
+  ['semana', 'Por semana'],
+  ['mes', 'Por mes'],
+];
+const MEDIOS = Object.keys(PAYMENT_METHODS);
+
+const mesLabel = (d) => {
+  const s = new Date(`${d}T12:00:00`).toLocaleDateString('es-AR', { month: 'long', year: 'numeric' });
+  return s.charAt(0).toUpperCase() + s.slice(1);
+};
+
+function periodoLabel(agrupar, p) {
+  if (agrupar === 'dia') return shortDay(p.periodo);
+  if (agrupar === 'semana') return `${day(p.desde).slice(0, 5)} al ${day(p.hasta).slice(0, 5)}`;
+  return mesLabel(p.periodo);
+}
+
+function descargarCsv(data) {
+  const header = ['Desde', 'Hasta', 'Ventas', ...MEDIOS.map((m) => PAYMENT_METHODS[m]), 'Total', 'Ticket promedio', 'Anuladas', 'Importe anulado'];
+  const fila = (p, desde, hasta) => [
+    desde, hasta, p.ventas, ...MEDIOS.map((m) => p.medios[m]?.total ?? 0), p.total, p.ticket_promedio, p.anuladas.ventas, p.anuladas.total,
+  ];
+  const rows = [header, ...data.periodos.map((p) => fila(p, p.desde, p.hasta)), fila(data.totales, data.desde, data.hasta)];
+  rows[rows.length - 1][0] = 'Total';
+  // Punto y coma: Excel en español lo abre en columnas sin preguntar.
+  const csv = rows.map((r) => r.map((v) => String(v).replace('.', ',')).join(';')).join('\r\n');
+  const url = URL.createObjectURL(new Blob([`﻿${csv}`], { type: 'text/csv;charset=utf-8' }));
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `historico-ventas-${data.agrupar}-${data.desde}-a-${data.hasta}.csv`;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+export default function VentasHistorico({ module, onSelectSale }) {
+  const [agrupar, setAgrupar] = useState('dia');
+  const [rango, setRango] = useState({ desde: '', hasta: '' }); // vacío = rango por defecto del servidor
+  const [diaAbierto, setDiaAbierto] = useState(null);
+
+  const query = new URLSearchParams({ agrupar, ...(rango.desde && { desde: rango.desde }), ...(rango.hasta && { hasta: rango.hasta }) });
+  const { data, error, loading } = useLoad(() => moduleApi(module, `/sales/historico?${query}`), [module, query.toString()]);
+  const ventasDia = useLoad(
+    () => (diaAbierto ? moduleApi(module, `/sales?date=${diaAbierto}`) : Promise.resolve(null)),
+    [module, diaAbierto],
+  );
+
+  const cambiarAgrupacion = (a) => {
+    setAgrupar(a);
+    setRango({ desde: '', hasta: '' });
+  };
+  // Semana o mes: abre ese período por día. Día: muestra sus ventas.
+  const abrir = (p) => {
+    if (agrupar === 'dia') setDiaAbierto(p.periodo);
+    else {
+      setAgrupar('dia');
+      setRango({ desde: p.desde, hasta: p.hasta });
+    }
+  };
+
+  const periodos = data ? [...data.periodos].reverse() : []; // el más reciente arriba
+  const max = Math.max(1, ...periodos.map((p) => p.total));
+  const t = data?.totales;
+
+  return (
+    <>
+      <div className="toolbar historico-toolbar">
+        <div className="filters" role="group" aria-label="Agrupar">
+          {AGRUPACIONES.map(([key, label]) => (
+            <button
+              key={key}
+              className={`btn small ${agrupar === key ? 'primary' : 'outline'}`}
+              aria-pressed={agrupar === key}
+              onClick={() => cambiarAgrupacion(key)}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+        <label className="small">
+          Desde{' '}
+          <input type="date" value={rango.desde || data?.desde || ''} max={rango.hasta || data?.hasta}
+            onChange={(e) => setRango((r) => ({ ...r, desde: e.target.value }))} />
+        </label>
+        <label className="small">
+          Hasta{' '}
+          <input type="date" value={rango.hasta || data?.hasta || ''} min={rango.desde || data?.desde}
+            onChange={(e) => setRango((r) => ({ ...r, hasta: e.target.value }))} />
+        </label>
+        {(rango.desde || rango.hasta) && (
+          <button className="btn ghost small" onClick={() => setRango({ desde: '', hasta: '' })}>
+            Restablecer
+          </button>
+        )}
+        {data && (
+          <button className="btn outline small push-end" onClick={() => descargarCsv(data)}>
+            Descargar CSV
+          </button>
+        )}
+      </div>
+
+      {error && <div className="alert error">{error.message}</div>}
+      {!data ? (
+        !error && <p className="muted">Cargando…</p>
+      ) : (
+        <div style={loading ? { opacity: 0.6 } : undefined}>
+          <section className="stats">
+            <div className="card stat">
+              <span className="muted">Total vendido</span>
+              <strong>{money(t.total)}</strong>
+              <span className="small muted">Del {day(data.desde)} al {day(data.hasta)}</span>
+            </div>
+            <div className="card stat">
+              <span className="muted">Ventas</span>
+              <strong>{t.ventas.toLocaleString('es-AR')}</strong>
+            </div>
+            <div className="card stat">
+              <span className="muted">Ticket promedio</span>
+              <strong>{money(t.ticket_promedio)}</strong>
+            </div>
+            <div className="card stat">
+              <span className="muted">Anuladas</span>
+              <strong>{t.anuladas.ventas.toLocaleString('es-AR')}</strong>
+              <span className="small muted">{money(t.anuladas.total)} (no suman)</span>
+            </div>
+          </section>
+
+          <section className="card">
+            <div className="table-x">
+              <table className="hover historico">
+                <thead>
+                  <tr>
+                    <th>{agrupar === 'dia' ? 'Día' : agrupar === 'semana' ? 'Semana' : 'Mes'}</th>
+                    <th className="num">Ventas</th>
+                    {MEDIOS.map((m) => (
+                      <th key={m} className="num">{PAYMENT_METHODS[m]}</th>
+                    ))}
+                    <th className="num">Total</th>
+                    <th className="bar-col" aria-hidden="true" />
+                  </tr>
+                </thead>
+                <tbody>
+                  {periodos.map((p) => (
+                    <tr key={p.periodo} onClick={() => abrir(p)} title={agrupar === 'dia' ? 'Ver las ventas del día' : 'Ver por día'}>
+                      <td>
+                        {periodoLabel(agrupar, p)}
+                        {p.anuladas.ventas > 0 && <span className="small muted"> · {p.anuladas.ventas} anul.</span>}
+                      </td>
+                      <td className="num">{p.ventas || <span className="muted">—</span>}</td>
+                      {MEDIOS.map((m) => (
+                        <td key={m} className="num">
+                          {p.medios[m]?.total ? money(p.medios[m].total) : <span className="muted">—</span>}
+                        </td>
+                      ))}
+                      <td className="num">
+                        <strong>{money(p.total)}</strong>
+                      </td>
+                      <td className="bar-col">
+                        <span className="bar-track">
+                          <span className="bar-fill" style={{ width: `${(p.total / max) * 100}%` }} />
+                        </span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+                <tfoot>
+                  <tr>
+                    <th>Total</th>
+                    <th className="num">{t.ventas}</th>
+                    {MEDIOS.map((m) => (
+                      <th key={m} className="num">{money(t.medios[m]?.total)}</th>
+                    ))}
+                    <th className="num">{money(t.total)}</th>
+                    <th className="bar-col" />
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+          </section>
+        </div>
+      )}
+
+      {diaAbierto && (
+        <Modal title={`Ventas del ${day(diaAbierto)}`} wide onClose={() => setDiaAbierto(null)}>
+          {ventasDia.error && <div className="alert error">{ventasDia.error.message}</div>}
+          {!ventasDia.data ? (
+            !ventasDia.error && <p className="muted">Cargando…</p>
+          ) : (
+            <SalesTable
+              sales={ventasDia.data}
+              onSelect={(s) => {
+                setDiaAbierto(null);
+                onSelectSale(s);
+              }}
+            />
+          )}
+        </Modal>
+      )}
+    </>
+  );
+}

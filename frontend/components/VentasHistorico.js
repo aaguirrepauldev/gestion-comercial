@@ -86,40 +86,80 @@ export default function VentasHistorico({ module }) {
 
   return (
     <>
-      <div className="toolbar historico-toolbar">
-        <div className="filters" role="group" aria-label="Agrupar">
-          {AGRUPACIONES.map(([key, label]) => (
-            <button
-              key={key}
-              className={`btn small ${agrupar === key ? 'primary' : 'outline'}`}
-              aria-pressed={agrupar === key}
-              onClick={() => cambiarAgrupacion(key)}
-            >
-              {label}
+      <header className="hist-head">
+        <div className="hist-head-top">
+          <div className="hist-title">
+            <span className="hist-icon" aria-hidden="true">📈</span>
+            <div>
+              <h2>Histórico de ventas</h2>
+              <p className="muted small">
+                {data
+                  ? `Del ${day(data.desde)} al ${day(data.hasta)} · ${data.dias} ${data.dias === 1 ? 'día' : 'días'}`
+                  : 'Cargando…'}
+              </p>
+            </div>
+          </div>
+          {data && (
+            <button className="btn outline small hist-csv" onClick={() => descargarCsv(data)} title="Descargar en CSV (Excel)">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                <polyline points="7 10 12 15 17 10" />
+                <line x1="12" y1="15" x2="12" y2="3" />
+              </svg>
+              <span>Descargar CSV</span>
             </button>
-          ))}
+          )}
         </div>
-        <label className="small">
-          Desde{' '}
-          <input type="date" value={rango.desde || data?.desde || ''} max={rango.hasta || data?.hasta}
-            onChange={(e) => setRango((r) => ({ ...r, desde: e.target.value }))} />
-        </label>
-        <label className="small">
-          Hasta{' '}
-          <input type="date" value={rango.hasta || data?.hasta || ''} min={rango.desde || data?.desde}
-            onChange={(e) => setRango((r) => ({ ...r, hasta: e.target.value }))} />
-        </label>
-        {(rango.desde || rango.hasta) && (
-          <button className="btn ghost small" onClick={() => setRango({ desde: '', hasta: '' })}>
-            Restablecer
-          </button>
-        )}
-        {data && (
-          <button className="btn outline small push-end" onClick={() => descargarCsv(data)}>
-            Descargar CSV
-          </button>
-        )}
-      </div>
+
+        <div className="hist-controls">
+          <div className="segmented" role="radiogroup" aria-label="Agrupar por">
+            {AGRUPACIONES.map(([key, label]) => (
+              <button
+                key={key}
+                role="radio"
+                aria-checked={agrupar === key}
+                className={agrupar === key ? 'on' : ''}
+                onClick={() => cambiarAgrupacion(key)}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+
+          <div className="date-range" role="group" aria-label="Rango de fechas">
+            <svg className="date-range-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <rect x="3" y="4" width="18" height="18" rx="2" />
+              <line x1="16" y1="2" x2="16" y2="6" />
+              <line x1="8" y1="2" x2="8" y2="6" />
+              <line x1="3" y1="10" x2="21" y2="10" />
+            </svg>
+            <label>
+              <span>Desde</span>
+              <input
+                type="date"
+                value={rango.desde || data?.desde || ''}
+                max={rango.hasta || data?.hasta}
+                onChange={(e) => setRango((r) => ({ ...r, desde: e.target.value }))}
+              />
+            </label>
+            <span className="date-range-sep" aria-hidden="true">→</span>
+            <label>
+              <span>Hasta</span>
+              <input
+                type="date"
+                value={rango.hasta || data?.hasta || ''}
+                min={rango.desde || data?.desde}
+                onChange={(e) => setRango((r) => ({ ...r, hasta: e.target.value }))}
+              />
+            </label>
+            {(rango.desde || rango.hasta) && (
+              <button className="date-range-reset" onClick={() => setRango({ desde: '', hasta: '' })} title="Volver al rango por defecto">
+                ✕<span className="sr-only">Restablecer rango</span>
+              </button>
+            )}
+          </div>
+        </div>
+      </header>
 
       {error && <div className="alert error">{error.message}</div>}
       {!data ? (
@@ -130,7 +170,6 @@ export default function VentasHistorico({ module }) {
             <div className="card stat">
               <span className="muted">Total vendido</span>
               <strong>{money(t.total)}</strong>
-              <span className="small muted">Del {day(data.desde)} al {day(data.hasta)}</span>
             </div>
             <div className="card stat">
               <span className="muted">Ventas</span>

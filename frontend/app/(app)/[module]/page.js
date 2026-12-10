@@ -6,9 +6,15 @@ import { moduleApi } from '@/lib/api';
 import { MODULES } from '@/lib/constants';
 import { money, qty, shortDay } from '@/lib/format';
 import { useLoad } from '@/lib/useLoad';
+import { useAuth } from '@/lib/auth';
+import VentasHistorico from '@/components/VentasHistorico';
 
+// Inicio del rubro. Los administradores ven además el histórico de ventas (día, semana, mes) como tablero;
+// los vendedores ven el resumen del día y los últimos 7 días.
 export default function DashboardPage() {
   const { module } = useParams();
+  const { user } = useAuth();
+  const esAdmin = user?.role === 'admin';
   const { data, error } = useLoad(() => moduleApi(module, '/dashboard'), [module]);
 
   if (error) return <div className="alert error">{error.message}</div>;
@@ -69,28 +75,37 @@ export default function DashboardPage() {
         </div>
       </section>
 
+      {esAdmin && (
+        <section className="historico-inicio">
+          <h2>Histórico de ventas</h2>
+          <VentasHistorico module={module} />
+        </section>
+      )}
+
       <section className="grid-2">
-        <div className="card">
-          <h2>Últimos 7 días</h2>
-          <table>
-            <thead>
-              <tr>
-                <th>Día</th>
-                <th className="num">Operaciones</th>
-                <th className="num">Total</th>
-              </tr>
-            </thead>
-            <tbody>
-              {data.last7Days.map((d) => (
-                <tr key={d.day}>
-                  <td>{shortDay(d.day)}</td>
-                  <td className="num">{d.count}</td>
-                  <td className="num">{money(d.total)}</td>
+        {!esAdmin && (
+          <div className="card">
+            <h2>Últimos 7 días</h2>
+            <table>
+              <thead>
+                <tr>
+                  <th>Día</th>
+                  <th className="num">Operaciones</th>
+                  <th className="num">Total</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+              </thead>
+              <tbody>
+                {data.last7Days.map((d) => (
+                  <tr key={d.day}>
+                    <td>{shortDay(d.day)}</td>
+                    <td className="num">{d.count}</td>
+                    <td className="num">{money(d.total)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
 
         <div className="card">
           <h2>Más vendidos hoy</h2>
@@ -110,26 +125,39 @@ export default function DashboardPage() {
             </table>
           )}
 
-          <h2 className="mt">Reponer</h2>
-          {!data.controlStock ? (
-            <p className="muted">El control de stock está apagado (se activa desde Ventas).</p>
-          ) : data.lowStock.length === 0 ? (
-            <p className="muted">Todo el stock está por encima del mínimo.</p>
-          ) : (
-            <table>
-              <tbody>
-                {data.lowStock.map((p) => (
-                  <tr key={p.id}>
-                    <td>{p.name}</td>
-                    <td className="num danger">{qty(p.stock, p.unit)}</td>
-                    <td className="num muted">mín. {qty(p.min_stock, p.unit)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+          {!esAdmin && (
+            <>
+              <h2 className="mt">Reponer</h2>
+              <Reponer data={data} />
+            </>
           )}
         </div>
+
+        {esAdmin && (
+          <div className="card">
+            <h2>Reponer</h2>
+            <Reponer data={data} />
+          </div>
+        )}
       </section>
     </>
+  );
+}
+
+function Reponer({ data }) {
+  if (!data.controlStock) return <p className="muted">El control de stock está apagado (se activa desde Ventas).</p>;
+  if (data.lowStock.length === 0) return <p className="muted">Todo el stock está por encima del mínimo.</p>;
+  return (
+    <table>
+      <tbody>
+        {data.lowStock.map((p) => (
+          <tr key={p.id}>
+            <td>{p.name}</td>
+            <td className="num danger">{qty(p.stock, p.unit)}</td>
+            <td className="num muted">mín. {qty(p.min_stock, p.unit)}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
   );
 }

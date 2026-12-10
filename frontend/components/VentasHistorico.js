@@ -7,9 +7,10 @@ import { PAYMENT_METHODS } from '@/lib/constants';
 import { day, money, shortDay } from '@/lib/format';
 import Modal from '@/components/Modal';
 import SalesTable from '@/components/SalesTable';
+import VentaDetalle from '@/components/VentaDetalle';
 
-// Histórico de ventas del rubro (solo administradores): por día, semana o mes, con totales y desglose
-// por medio de pago. Las anuladas no suman; se muestran aparte.
+// Histórico de ventas del rubro (solo administradores; se muestra en Inicio): por día, semana o mes,
+// con totales y desglose por medio de pago. Las anuladas no suman; se muestran aparte.
 
 const AGRUPACIONES = [
   ['dia', 'Por día'],
@@ -46,10 +47,11 @@ function descargarCsv(data) {
   URL.revokeObjectURL(url);
 }
 
-export default function VentasHistorico({ module, onSelectSale }) {
+export default function VentasHistorico({ module }) {
   const [agrupar, setAgrupar] = useState('dia');
   const [rango, setRango] = useState({ desde: '', hasta: '' }); // vacío = rango por defecto del servidor
   const [diaAbierto, setDiaAbierto] = useState(null);
+  const [venta, setVenta] = useState(null); // detalle de una venta del día abierto
 
   const query = new URLSearchParams({ agrupar, ...(rango.desde && { desde: rango.desde }), ...(rango.hasta && { hasta: rango.hasta }) });
   const { data, error, loading } = useLoad(() => moduleApi(module, `/sales/historico?${query}`), [module, query.toString()]);
@@ -201,12 +203,16 @@ export default function VentasHistorico({ module, onSelectSale }) {
           ) : (
             <SalesTable
               sales={ventasDia.data}
-              onSelect={(s) => {
-                setDiaAbierto(null);
-                onSelectSale(s);
-              }}
+              onSelect={async (s) => setVenta(await moduleApi(module, `/sales/${s.id}`))}
             />
           )}
+        </Modal>
+      )}
+
+      {venta && (
+        // Solo consulta: anular o cambiar el medio de pago se hace desde Ventas.
+        <Modal title={`Venta #${venta.numero}`} onClose={() => setVenta(null)}>
+          <VentaDetalle sale={venta} conFecha />
         </Modal>
       )}
     </>

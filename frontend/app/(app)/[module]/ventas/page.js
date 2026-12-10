@@ -6,7 +6,7 @@ import { useParams } from 'next/navigation';
 import { api, moduleApi } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { PAYMENT_METHODS } from '@/lib/constants';
-import { money, qty, time } from '@/lib/format';
+import { money, qty } from '@/lib/format';
 import { useLoad } from '@/lib/useLoad';
 import { loadTicket, saveTicket, ticketKey } from '@/lib/ticket';
 import Modal from '@/components/Modal';
@@ -14,14 +14,13 @@ import { useDialog } from '@/components/ConfirmDialog';
 import Receipt from '@/components/Receipt';
 import ClientePicker from '@/components/ClientePicker';
 import SalesTable from '@/components/SalesTable';
-import CambiarMedioPago, { CambiosMedioPago } from '@/components/CambiarMedioPago';
-import VentasHistorico from '@/components/VentasHistorico';
+import CambiarMedioPago from '@/components/CambiarMedioPago';
+import VentaDetalle from '@/components/VentaDetalle';
 
 export default function VentasPage() {
   const dialog = useDialog();
   const { module } = useParams();
   const { user } = useAuth();
-  const [tab, setTab] = useState('vender'); // 'historico' solo para administradores
   const products = useLoad(() => moduleApi(module, '/products'), [module]);
   const cash = useLoad(() => moduleApi(module, '/cash/current'), [module]);
   const sales = useLoad(() => moduleApi(module, '/sales'), [module]);
@@ -286,238 +285,213 @@ export default function VentasPage() {
         )}
       </header>
 
-      {user.role === 'admin' && (
-        <div className="tabs" role="tablist">
-          {[
-            ['vender', '🧾 Vender'],
-            ['historico', '📈 Histórico'],
-          ].map(([key, label]) => (
-            <button
-              key={key}
-              role="tab"
-              aria-selected={tab === key}
-              className={tab === key ? 'on' : ''}
-              onClick={() => setTab(key)}
-            >
-              {label}
-            </button>
-          ))}
+      {cashClosed && (
+        <div className="alert warn">
+          La caja está cerrada. <Link href={`/${module}/caja`}>Abrí la caja</Link> para poder vender.
         </div>
       )}
 
-      {tab === 'historico' && user.role === 'admin' ? (
-        <VentasHistorico module={module} onSelectSale={openSale} />
-      ) : (
-        <>
-          {cashClosed && (
-            <div className="alert warn">
-              La caja está cerrada. <Link href={`/${module}/caja`}>Abrí la caja</Link> para poder vender.
+      <section className="pos">
+        <div className="card">
+          <input
+            className="search"
+            placeholder="Buscar por nombre o código…"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            autoFocus
+          />
+          <div className="product-grid">
+            {filtered.map((p) => (
+              <button
+                key={p.id}
+                className="product-tile"
+                onClick={() => addToCart(p)}
+                disabled={(controlStock && p.track_stock && p.stock <= 0) || cashClosed}
+              >
+                <span className="name">{p.name}</span>
+                <span className="price">
+                  {money(p.price)}
+                  {p.unit === 'kg' ? ' /kg' : ''}
+                </span>
+                {controlStock &&
+                  (p.track_stock ? (
+                    <span className={`small ${p.stock <= p.min_stock ? 'danger' : 'muted'}`}>
+                      Stock: {qty(p.stock, p.unit)}
+                    </span>
+                  ) : (
+                    <span className="small muted">Sin control de stock</span>
+                  ))}
+              </button>
+            ))}
+            {filtered.length === 0 && <p className="muted">Sin resultados.</p>}
+          </div>
+        </div>
+
+        <div className="card cart">
+          <div className="cart-header">
+            <h2>Ticket</h2>
+            {cart.length > 0 && (
+              <button className="btn ghost small" onClick={clearCart}>
+                Vaciar
+              </button>
+            )}
+          </div>
+          <div className="cart-items">
+            {lines.length === 0 ? (
+              <p className="muted">Seleccioná productos para agregarlos.</p>
+            ) : (
+              <table>
+                <tbody>
+                  {lines.map((l) => (
+                    <tr key={l.product.id}>
+                      <td>
+                        {l.product.name}
+                        <div className="small muted">
+                          {money(l.product.price)}
+                          {l.product.unit === 'kg' ? ' /kg' : ''}
+                        </div>
+                      </td>
+                      <td className="qty-cell">
+                        <div className="qty-field">
+                          <input
+                            className="qty-input"
+                            ref={(el) => (el ? qtyInputs.current.set(l.product.id, el) : qtyInputs.current.delete(l.product.id))}
+                            placeholder={l.product.unit === 'kg' ? (l.mode === '$' ? 'Importe' : 'Gramos') : ''}
+                            inputMode="decimal"
+                            value={l.qty}
+                            onChange={(e) => updateQty(l.product.id, e.target.value)}
+                          />
+                          {l.product.unit === 'kg' ? (
+                            <span className="seg" role="group" aria-label="Cargar por peso o por importe">
+                              {[
+                                ['g', 'Por peso (gramos)'],
+                                ['$', 'Por importe ($)'],
+                              ].map(([m, title]) => {
+                                const on = (l.mode === '$' ? '$' : 'g') === m;
+                                return (
+                                  <button
+                                    key={m}
+                                    type="button"
+                                    title={title}
+                                    aria-pressed={on}
+                                    className={on ? 'on' : ''}
+                                    onClick={() => !on && setMode(l.product.id, m)}
+                                  >
+                                    {m}
+                                  </button>
+                                );
+                              })}
+                            </span>
+                          ) : (
+                            <span className="small muted">u.</span>
+                          )}
+                        </div>
+                        {l.mode === '$' && l.n > 0 && (
+                          <div className="small muted">≈ {Math.round(l.n * 1000)} g</div>
+                        )}
+                      </td>
+                      <td className="num">{money(l.subtotal)}</td>
+                      <td>
+                        <button className="btn ghost small" onClick={() => removeLine(l.product.id)}>
+                          ✕
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </div>
+
+          <div className="cart-total">
+            <span>Total</span>
+            <strong>{money(total)}</strong>
+          </div>
+
+          <ClientePicker
+            clientes={clientes.data ?? []}
+            value={cliente}
+            onChange={setCliente}
+            onCreated={clientes.reload}
+            disabled={cashClosed}
+          />
+
+          <div className="payment-methods">
+            {Object.entries(PAYMENT_METHODS).map(([key, label]) => (
+              <button
+                key={key}
+                className={`btn ${payment === key ? 'primary' : 'outline'} small`}
+                onClick={() => setPayment(key)}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+
+          {pideCuenta && (
+            <label className="cuenta-select">
+              Cuenta que recibió la transferencia
+              <select value={cuentaElegida} onChange={(e) => setCuentaId(e.target.value)}>
+                {!unicaCuenta && <option value="">Elegí la cuenta…</option>}
+                {cuentasActivas.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.nombre}
+                    {c.alias ? ` · ${c.alias}` : c.cbu ? ` · …${c.cbu.slice(-4)}` : ''}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          {payment === 'transferencia' && cuentas.data?.length === 0 && user.role === 'admin' && (
+            <p className="small muted">
+              Podés cargar tus alias y CBU en <Link href="/cuentas">Cuentas</Link> para elegir en cuál entró cada
+              transferencia.
+            </p>
+          )}
+
+          {message && (
+            <div
+              className={`alert ${message.type} alert-row`}
+              role={message.type === 'error' ? 'alert' : 'status'}
+              onMouseEnter={() => setMessageHover(true)}
+              onMouseLeave={() => setMessageHover(false)}
+            >
+              <span className="alert-text">{message.text}</span>
+              {message.sale && (
+                <button className="btn outline small" onClick={() => setPrinting(message.sale)}>
+                  Imprimir comprobante
+                </button>
+              )}
+              <button className="alert-close" aria-label="Cerrar aviso" title="Cerrar" onClick={() => setMessage(null)}>
+                ✕
+              </button>
             </div>
           )}
 
-          <section className="pos">
-            <div className="card">
-              <input
-                className="search"
-                placeholder="Buscar por nombre o código…"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                autoFocus
-              />
-              <div className="product-grid">
-                {filtered.map((p) => (
-                  <button
-                    key={p.id}
-                    className="product-tile"
-                    onClick={() => addToCart(p)}
-                    disabled={(controlStock && p.track_stock && p.stock <= 0) || cashClosed}
-                  >
-                    <span className="name">{p.name}</span>
-                    <span className="price">
-                      {money(p.price)}
-                      {p.unit === 'kg' ? ' /kg' : ''}
-                    </span>
-                    {controlStock &&
-                      (p.track_stock ? (
-                        <span className={`small ${p.stock <= p.min_stock ? 'danger' : 'muted'}`}>
-                          Stock: {qty(p.stock, p.unit)}
-                        </span>
-                      ) : (
-                        <span className="small muted">Sin control de stock</span>
-                      ))}
-                  </button>
-                ))}
-                {filtered.length === 0 && <p className="muted">Sin resultados.</p>}
-              </div>
-            </div>
+          <button
+            className="btn primary block lg"
+            disabled={busy || lines.length === 0 || invalid || cashClosed || faltaCuenta}
+            onClick={checkout}
+          >
+            {busy ? 'Procesando…' : `Cobrar ${money(total)}`}
+          </button>
+          <label className="small muted check">
+            <input type="checkbox" checked={autoPrint} onChange={(e) => toggleAutoPrint(e.target.checked)} /> Imprimir
+            comprobante al cobrar
+          </label>
+          {faltaCuenta && lines.length > 0 && <p className="small danger">Elegí la cuenta que recibió la transferencia.</p>}
+          {missingWeight ? (
+            <p className="small danger">Ingresá el peso en gramos de los productos por kg.</p>
+          ) : (
+            invalid && <p className="small danger">Revisá las cantidades (los productos por unidad van enteros).</p>
+          )}
+        </div>
+      </section>
 
-            <div className="card cart">
-              <div className="cart-header">
-                <h2>Ticket</h2>
-                {cart.length > 0 && (
-                  <button className="btn ghost small" onClick={clearCart}>
-                    Vaciar
-                  </button>
-                )}
-              </div>
-              <div className="cart-items">
-                {lines.length === 0 ? (
-                  <p className="muted">Seleccioná productos para agregarlos.</p>
-                ) : (
-                  <table>
-                    <tbody>
-                      {lines.map((l) => (
-                        <tr key={l.product.id}>
-                          <td>
-                            {l.product.name}
-                            <div className="small muted">
-                              {money(l.product.price)}
-                              {l.product.unit === 'kg' ? ' /kg' : ''}
-                            </div>
-                          </td>
-                          <td className="qty-cell">
-                            <div className="qty-field">
-                              <input
-                                className="qty-input"
-                                ref={(el) => (el ? qtyInputs.current.set(l.product.id, el) : qtyInputs.current.delete(l.product.id))}
-                                placeholder={l.product.unit === 'kg' ? (l.mode === '$' ? 'Importe' : 'Gramos') : ''}
-                                inputMode="decimal"
-                                value={l.qty}
-                                onChange={(e) => updateQty(l.product.id, e.target.value)}
-                              />
-                              {l.product.unit === 'kg' ? (
-                                <span className="seg" role="group" aria-label="Cargar por peso o por importe">
-                                  {[
-                                    ['g', 'Por peso (gramos)'],
-                                    ['$', 'Por importe ($)'],
-                                  ].map(([m, title]) => {
-                                    const on = (l.mode === '$' ? '$' : 'g') === m;
-                                    return (
-                                      <button
-                                        key={m}
-                                        type="button"
-                                        title={title}
-                                        aria-pressed={on}
-                                        className={on ? 'on' : ''}
-                                        onClick={() => !on && setMode(l.product.id, m)}
-                                      >
-                                        {m}
-                                      </button>
-                                    );
-                                  })}
-                                </span>
-                              ) : (
-                                <span className="small muted">u.</span>
-                              )}
-                            </div>
-                            {l.mode === '$' && l.n > 0 && (
-                              <div className="small muted">≈ {Math.round(l.n * 1000)} g</div>
-                            )}
-                          </td>
-                          <td className="num">{money(l.subtotal)}</td>
-                          <td>
-                            <button className="btn ghost small" onClick={() => removeLine(l.product.id)}>
-                              ✕
-                            </button>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                )}
-              </div>
-
-              <div className="cart-total">
-                <span>Total</span>
-                <strong>{money(total)}</strong>
-              </div>
-
-              <ClientePicker
-                clientes={clientes.data ?? []}
-                value={cliente}
-                onChange={setCliente}
-                onCreated={clientes.reload}
-                disabled={cashClosed}
-              />
-
-              <div className="payment-methods">
-                {Object.entries(PAYMENT_METHODS).map(([key, label]) => (
-                  <button
-                    key={key}
-                    className={`btn ${payment === key ? 'primary' : 'outline'} small`}
-                    onClick={() => setPayment(key)}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
-
-              {pideCuenta && (
-                <label className="cuenta-select">
-                  Cuenta que recibió la transferencia
-                  <select value={cuentaElegida} onChange={(e) => setCuentaId(e.target.value)}>
-                    {!unicaCuenta && <option value="">Elegí la cuenta…</option>}
-                    {cuentasActivas.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.nombre}
-                        {c.alias ? ` · ${c.alias}` : c.cbu ? ` · …${c.cbu.slice(-4)}` : ''}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              )}
-              {payment === 'transferencia' && cuentas.data?.length === 0 && user.role === 'admin' && (
-                <p className="small muted">
-                  Podés cargar tus alias y CBU en <Link href="/cuentas">Cuentas</Link> para elegir en cuál entró cada
-                  transferencia.
-                </p>
-              )}
-
-              {message && (
-                <div
-                  className={`alert ${message.type} alert-row`}
-                  role={message.type === 'error' ? 'alert' : 'status'}
-                  onMouseEnter={() => setMessageHover(true)}
-                  onMouseLeave={() => setMessageHover(false)}
-                >
-                  <span className="alert-text">{message.text}</span>
-                  {message.sale && (
-                    <button className="btn outline small" onClick={() => setPrinting(message.sale)}>
-                      Imprimir comprobante
-                    </button>
-                  )}
-                  <button className="alert-close" aria-label="Cerrar aviso" title="Cerrar" onClick={() => setMessage(null)}>
-                    ✕
-                  </button>
-                </div>
-              )}
-
-              <button
-                className="btn primary block lg"
-                disabled={busy || lines.length === 0 || invalid || cashClosed || faltaCuenta}
-                onClick={checkout}
-              >
-                {busy ? 'Procesando…' : `Cobrar ${money(total)}`}
-              </button>
-              <label className="small muted check">
-                <input type="checkbox" checked={autoPrint} onChange={(e) => toggleAutoPrint(e.target.checked)} /> Imprimir
-                comprobante al cobrar
-              </label>
-              {faltaCuenta && lines.length > 0 && <p className="small danger">Elegí la cuenta que recibió la transferencia.</p>}
-              {missingWeight ? (
-                <p className="small danger">Ingresá el peso en gramos de los productos por kg.</p>
-              ) : (
-                invalid && <p className="small danger">Revisá las cantidades (los productos por unidad van enteros).</p>
-              )}
-            </div>
-          </section>
-
-          <section className="card">
-            <h2>Ventas de hoy</h2>
-            <SalesTable sales={sales.data ?? []} onSelect={openSale} />
-          </section>
-        </>
-      )}
+      <section className="card">
+        <h2>Ventas de hoy</h2>
+        <SalesTable sales={sales.data ?? []} onSelect={openSale} />
+      </section>
 
       {detail && (
         <Modal
@@ -527,64 +501,7 @@ export default function VentasPage() {
             setDetail(null);
           }}
         >
-          <div className="venta-detalle">
-            <div className="venta-pago">
-              <span className="badge pago">{PAYMENT_METHODS[detail.payment_method] ?? detail.payment_method}</span>
-              {detail.cuenta_nombre && <span className="venta-cuenta">{detail.cuenta_nombre}</span>}
-              {detail.status === 'anulada' && (
-                <span className="badge danger">Anulada por {detail.cancelled_by_name}</span>
-              )}
-            </div>
-            <dl className="venta-meta">
-              <div>
-                <dt>Hora</dt>
-                <dd>{time(detail.created_at)}</dd>
-              </div>
-              <div>
-                <dt>Vendedor</dt>
-                <dd>{detail.user_name}</dd>
-              </div>
-              {detail.cliente_nombre && (
-                <div className="venta-meta-cliente">
-                  <dt>Cliente</dt>
-                  <dd>
-                    {detail.cliente_nombre}
-                    {detail.cliente_direccion && <span className="muted"> · {detail.cliente_direccion}</span>}
-                  </dd>
-                </div>
-              )}
-            </dl>
-            <CambiosMedioPago changes={detail.payment_changes} />
-            <table className="venta-items">
-              <thead>
-                <tr>
-                  <th>Producto</th>
-                  <th className="num col-cant">Cantidad</th>
-                  <th className="num col-precio">Precio</th>
-                  <th className="num">Subtotal</th>
-                </tr>
-              </thead>
-              <tbody>
-                {detail.items.map((i) => (
-                  <tr key={i.id}>
-                    <td>
-                      <span className="item-nombre">{i.product_name}</span>
-                      {/* En celular cantidad y precio van debajo del nombre */}
-                      <span className="item-sub muted small">
-                        {qty(i.qty, i.unit)} × {money(i.unit_price)}
-                      </span>
-                    </td>
-                    <td className="num col-cant">{qty(i.qty, i.unit)}</td>
-                    <td className="num col-precio muted">{money(i.unit_price)}</td>
-                    <td className="num strong">{money(i.subtotal)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-            <div className="venta-total">
-              <span>Total</span>
-              <strong>{money(detail.total)}</strong>
-            </div>
+          <VentaDetalle sale={detail}>
             <div className="row-actions venta-acciones">
               <button className="btn outline" onClick={() => setPrinting(detail)}>
                 Imprimir comprobante
@@ -601,7 +518,7 @@ export default function VentasPage() {
                 </button>
               )}
             </div>
-          </div>
+          </VentaDetalle>
           {editingPayment && puedeCambiarPago(detail) && (
             <CambiarMedioPago
               key={detail.id}

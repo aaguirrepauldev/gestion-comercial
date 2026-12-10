@@ -407,3 +407,5 @@ table.historico .bar-track { display: block; }
   .venta-acciones > .btn:last-child:nth-child(odd) { grid-column: 1 / -1; }
   .venta-total strong { font-size: 22px; }
 }
+.historico-inicio { margin: 8px 0 18px; }
+.historico-inicio > h2 { margin-bottom: 12px; }

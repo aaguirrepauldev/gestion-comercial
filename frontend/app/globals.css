@@ -349,3 +349,12 @@ button.link { background: none; border: 0; padding: 0; color: var(--accent); cur
   .row-actions > .btn { flex: 1 1 100%; }
   .row-actions .push-end { margin-left: 0; }
 }
+
+/* Histórico de ventas */
+.historico-toolbar { flex-wrap: wrap; gap: 10px 16px; }
+.historico-toolbar .push-end { margin-left: auto; }
+.table-x { overflow-x: auto; }
+table.historico tfoot th { border-top: 2px solid var(--border); }
+table.historico td, table.historico th { white-space: nowrap; }
+table.historico .bar-col { width: 22%; min-width: 120px; }
+table.historico .bar-track { display: block; }

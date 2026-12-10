@@ -10,6 +10,7 @@ import authRoutes from './routes/auth.js';
 import userRoutes from './routes/users.js';
 import productRoutes from './routes/products.js';
 import salesRoutes from './routes/sales.js';
+import salesHistoricoRoutes from './routes/salesHistorico.js';
 import cashRoutes from './routes/cash.js';
 import settingsRoutes from './routes/settings.js';
 import cuentasRoutes from './routes/cuentas.js';
@@ -47,7 +48,7 @@ const moduleRouter = Router({ mergeParams: true });
 moduleRouter.use(...tenant, requireModule);
 moduleRouter.use('/dashboard', dashboardRoutes);
 moduleRouter.use('/products', productRoutes);
-moduleRouter.use('/sales', salesRoutes);
+moduleRouter.use('/sales', salesHistoricoRoutes, salesRoutes);
 moduleRouter.use('/cash', cashRoutes);
 moduleRouter.use('/settings', settingsRoutes);
 // Las analíticas van antes para que /clientes/analiticas no se tome como el id de un cliente.

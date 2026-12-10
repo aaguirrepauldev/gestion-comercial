@@ -195,11 +195,20 @@ router.post('/:id/cancel', requireAdmin, (req, res) => {
 });
 
 // Cambia el medio de pago de una venta ya registrada (p. ej. se cobró con débito y se cargó efectivo).
-// Solo un admin. Los totales de la caja y las analíticas de clientes se calculan desde la venta, así que
+// Un admin puede en cualquier venta; un vendedor con el permiso habilitado, solo en sus propias ventas
+// y mientras la caja siga abierta. Los totales de la caja y las analíticas de clientes se calculan desde la venta, así que
 // se actualizan solos. Una caja cerrada ya se contó: ahí no se permite mover plata hacia o desde efectivo,
 // porque cambiaría el efectivo esperado de un arqueo ya hecho.
-router.put('/:id/payment', requireAdmin, (req, res) => {
+router.put('/:id/payment', (req, res) => {
   const sale = getSale(req, req.params.id);
+  const session = db.prepare('SELECT status FROM cash_sessions WHERE id = ?').get(sale.session_id);
+  if (req.user.role !== 'admin') {
+    if (!req.user.puede_cambiar_pago) throw new HttpError(403, 'No tenés permiso para cambiar el medio de pago');
+    if (sale.user_id !== req.user.id) throw new HttpError(403, 'Solo podés cambiar el medio de pago de tus propias ventas');
+    if (session.status !== 'abierta') {
+      throw new HttpError(409, 'La caja de esta venta ya está cerrada: pedile el cambio a un administrador');
+    }
+  }
   if (sale.status === 'anulada') throw new HttpError(409, 'No se puede cambiar el medio de pago de una venta anulada');
   const { payment_method, cuenta_id } = req.body ?? {};
   const cuenta = validatePayment(req.negocioId, payment_method, cuenta_id);
@@ -207,7 +216,6 @@ router.put('/:id/payment', requireAdmin, (req, res) => {
   if (payment_method === sale.payment_method && cuentaId === sale.cuenta_id) {
     throw new HttpError(400, 'La venta ya tiene ese medio de pago');
   }
-  const session = db.prepare('SELECT status FROM cash_sessions WHERE id = ?').get(sale.session_id);
   if (session.status !== 'abierta' && (sale.payment_method === 'efectivo' || payment_method === 'efectivo')) {
     throw new HttpError(
       409,

@@ -9,7 +9,7 @@ import Modal from '@/components/Modal';
 import { negocioLink } from '@/lib/negocio';
 import PasswordInput from '@/components/PasswordInput';
 
-const EMPTY_USER = { username: '', name: '', password: '', role: 'vendedor', modules: [], active: true };
+const EMPTY_USER = { username: '', name: '', password: '', role: 'vendedor', modules: [], active: true, puede_cambiar_pago: false };
 
 export default function UsuariosPage() {
   const { user } = useAuth();
@@ -173,6 +173,21 @@ function UserForm({ initial, onClose, onSaved }) {
             ))
           )}
         </fieldset>
+        {form.role !== 'admin' && (
+          <fieldset className="span-2">
+            <legend>Permisos</legend>
+            <label className="switch">
+              <input
+                type="checkbox"
+                role="switch"
+                checked={Boolean(form.puede_cambiar_pago)}
+                onChange={(e) => setForm({ ...form, puede_cambiar_pago: e.target.checked })}
+              />
+              <span className="switch-track" aria-hidden="true" />
+              Cambiar medio de pago
+            </label>
+          </fieldset>
+        )}
         {!isNew && (
           <label className="check span-2">
             <input type="checkbox" checked={form.active} onChange={(e) => setForm({ ...form, active: e.target.checked })} />{' '}

@@ -255,6 +255,12 @@ export default function VentasPage() {
   };
 
   const cashClosed = cash.data === null && !cash.loading;
+  // El admin cambia el medio de pago de cualquier venta. Un vendedor con el permiso, solo de las suyas
+  // y mientras la caja de esa venta siga abierta (el servidor valida lo mismo).
+  const puedeCambiarPago = (sale) =>
+    sale.status === 'completada' &&
+    (user.role === 'admin' ||
+      (user.puede_cambiar_pago && sale.user_id === user.id && cash.data?.id === sale.session_id));
   const invalid = lines.some((l) => !(l.n > 0) || (l.product.unit === 'unidad' && !Number.isInteger(l.n)));
   const missingWeight = lines.some((l) => l.product.unit === 'kg' && l.qty.trim() === '');
 
@@ -552,19 +558,19 @@ export default function VentasPage() {
             <button className="btn outline" onClick={() => setPrinting(detail)}>
               Imprimir comprobante
             </button>
+            {puedeCambiarPago(detail) && (
+              <button className="btn outline" disabled={editingPayment} onClick={() => setEditingPayment(true)}>
+                Cambiar medio de pago
+              </button>
+            )}
             {user.role === 'admin' && detail.status === 'completada' && (
-              <>
-                <button className="btn outline" disabled={editingPayment} onClick={() => setEditingPayment(true)}>
-                  Cambiar medio de pago
-                </button>
-                {/* La acción destructiva va aparte, a la derecha. */}
-                <button className="btn danger push-end" onClick={() => cancelSale(detail)}>
-                  Anular venta
-                </button>
-              </>
+              /* La acción destructiva va aparte, a la derecha. */
+              <button className="btn danger push-end" onClick={() => cancelSale(detail)}>
+                Anular venta
+              </button>
             )}
           </div>
-          {editingPayment && user.role === 'admin' && detail.status === 'completada' && (
+          {editingPayment && puedeCambiarPago(detail) && (
             <CambiarMedioPago
               key={detail.id}
               module={module}

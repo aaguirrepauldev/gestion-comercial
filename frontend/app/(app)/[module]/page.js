@@ -77,7 +77,6 @@ export default function DashboardPage() {
 
       {esAdmin && (
         <section className="historico-inicio">
-          <h2>Histórico de ventas</h2>
           <VentasHistorico module={module} />
         </section>
       )}

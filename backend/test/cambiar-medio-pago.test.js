@@ -28,7 +28,7 @@ before(async () => {
 after(() => api.close());
 
 describe('cambiar el medio de pago de una venta', () => {
-  test('un vendedor no puede cambiarlo', async () => {
+  test('un vendedor sin permiso no puede cambiarlo', async () => {
     const venta = (await sell()).body;
     const res = await changePayment(venta.id, { payment_method: 'debito' }, vendedor);
     assert.equal(res.status, 403);
@@ -102,5 +102,66 @@ describe('cambiar el medio de pago de una venta', () => {
     const res = await changePayment(tarjeta.id, { payment_method: 'credito' });
     assert.equal(res.status, 200);
     assert.equal(res.body.payment_method, 'credito');
+  });
+});
+
+describe('vendedor con permiso para cambiar el medio de pago', () => {
+  let vendedorId, otro;
+  const setPermiso = (value) =>
+    api.request('PUT', `/users/${vendedorId}`, { token: admin, body: { puede_cambiar_pago: value } });
+
+  before(async () => {
+    vendedorId = (await api.request('GET', '/auth/me', { token: vendedor })).body.id;
+    const creado = await api.request('POST', '/users', {
+      token: admin,
+      body: { username: 'otro', password: 'otro12345', name: 'Otro', role: 'vendedor', modules: ['libreria'] },
+    });
+    assert.equal(creado.status, 201);
+    assert.equal(creado.body.puede_cambiar_pago, false);
+    otro = await api.login('otro', 'otro12345');
+    await api.request('POST', libreria('/cash/open'), { token: vendedor, body: { opening_amount: 0 } });
+  });
+
+  test('el admin lo habilita en el usuario y el vendedor lo ve en su sesión', async () => {
+    const res = await setPermiso(true);
+    assert.equal(res.status, 200);
+    assert.equal(res.body.puede_cambiar_pago, true);
+    assert.equal((await api.request('GET', '/auth/me', { token: vendedor })).body.puede_cambiar_pago, true);
+    // Editar otros datos sin mandar el campo no lo apaga.
+    await api.request('PUT', `/users/${vendedorId}`, { token: admin, body: { name: 'Librería' } });
+    assert.equal((await api.request('GET', '/auth/me', { token: vendedor })).body.puede_cambiar_pago, true);
+  });
+
+  test('cambia el medio de pago de una venta propia y queda registrado a su nombre', async () => {
+    const venta = (await sell()).body;
+    const res = await changePayment(venta.id, { payment_method: 'debito' }, vendedor);
+    assert.equal(res.status, 200);
+    assert.equal(res.body.payment_method, 'debito');
+    assert.equal(res.body.payment_changes.at(-1).user_id, vendedorId);
+  });
+
+  test('no puede cambiar una venta de otro vendedor', async () => {
+    const ajena = (
+      await api.request('POST', libreria('/sales'), {
+        token: otro,
+        body: { payment_method: 'efectivo', items: [{ product_id: CUADERNO, qty: 1 }] },
+      })
+    ).body;
+    assert.equal((await changePayment(ajena.id, { payment_method: 'debito' }, vendedor)).status, 403);
+  });
+
+  test('sin el permiso vuelve a quedar bloqueado', async () => {
+    await setPermiso(false);
+    const venta = (await sell()).body;
+    assert.equal((await changePayment(venta.id, { payment_method: 'debito' }, vendedor)).status, 403);
+    await setPermiso(true);
+  });
+
+  test('con la caja cerrada no puede, aunque sea entre medios que no son efectivo', async () => {
+    const venta = (await sell({ payment_method: 'debito' })).body;
+    const { expected_cash } = await caja();
+    await api.request('POST', libreria('/cash/close'), { token: vendedor, body: { counted_cash: expected_cash } });
+    assert.equal((await changePayment(venta.id, { payment_method: 'credito' }, vendedor)).status, 409);
+    assert.equal((await changePayment(venta.id, { payment_method: 'credito' })).status, 200); // el admin sí
   });
 });

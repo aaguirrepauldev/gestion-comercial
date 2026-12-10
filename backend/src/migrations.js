@@ -400,4 +400,9 @@ export const migrations = [
       db.exec('CREATE INDEX ix_clientes_negocio_module ON clientes(negocio_id, module)');
     },
   },
+  {
+    // Permiso que el admin le da a un vendedor para corregir el medio de pago de sus propias ventas.
+    name: 'usuarios: permiso para cambiar el medio de pago',
+    up: (db) => db.exec('ALTER TABLE users ADD COLUMN puede_cambiar_pago INTEGER NOT NULL DEFAULT 0'),
+  },
 ];

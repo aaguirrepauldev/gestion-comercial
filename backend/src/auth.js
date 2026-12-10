@@ -20,6 +20,8 @@ export function toPublicUser(row, negocio = null) {
         ? [...negocioModules]
         : row.modules.split(',').filter((m) => negocioModules.includes(m)),
     active: Boolean(row.active),
+    // Un admin siempre puede; un vendedor, solo si el admin se lo habilitó (y solo en sus ventas, ver sales.js).
+    puede_cambiar_pago: row.role === 'admin' || Boolean(row.puede_cambiar_pago),
     // Tiene una contraseña temporal (blanqueada por el superadmin) y tiene que elegir una nueva.
     debe_cambiar_clave: Boolean(row.must_change_password),
     created_at: row.created_at,

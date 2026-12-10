@@ -27,7 +27,7 @@ router.get('/', (req, res) => {
 });
 
 router.post('/', (req, res) => {
-  const { username, password, name, role, modules } = req.body ?? {};
+  const { username, password, name, role, modules, puede_cambiar_pago } = req.body ?? {};
   const clean = cleanUsername(username);
   if (!String(name ?? '').trim()) throw new HttpError(400, 'Usuario y nombre son obligatorios');
   if (!ROLES.includes(role)) throw new HttpError(400, 'Rol inválido');
@@ -38,9 +38,10 @@ router.post('/', (req, res) => {
 
   const { lastInsertRowid } = db
     .prepare(
-      'INSERT INTO users (negocio_id, username, password_hash, name, role, modules, created_at) VALUES (?, ?, ?, ?, ?, ?, now_local())'
+      `INSERT INTO users (negocio_id, username, password_hash, name, role, modules, puede_cambiar_pago, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, now_local())`
     )
-    .run(req.negocioId, clean, bcrypt.hashSync(String(password), 10), String(name).trim(), role, mods);
+    .run(req.negocioId, clean, bcrypt.hashSync(String(password), 10), String(name).trim(), role, mods, puede_cambiar_pago ? 1 : 0);
   res.status(201).json(toPublicUser(getUser(req, lastInsertRowid), req.user.negocio));
 });
 
@@ -54,6 +55,8 @@ router.put('/:id', (req, res) => {
   const role = body.role ?? current.role;
   const active = body.active !== undefined ? (body.active ? 1 : 0) : current.active;
   const modules = body.modules !== undefined ? parseUserModules(req, body.modules) : current.modules;
+  const puedeCambiarPago =
+    body.puede_cambiar_pago !== undefined ? (body.puede_cambiar_pago ? 1 : 0) : current.puede_cambiar_pago;
 
   if (!name) throw new HttpError(400, 'El nombre es obligatorio');
   if (!ROLES.includes(role)) throw new HttpError(400, 'Rol inválido');
@@ -64,8 +67,8 @@ router.put('/:id', (req, res) => {
 
   if (body.password) checkPassword(body.password);
 
-  db.prepare('UPDATE users SET name = ?, role = ?, modules = ?, active = ? WHERE id = ?').run(
-    name, role, modules, active, id
+  db.prepare('UPDATE users SET name = ?, role = ?, modules = ?, active = ?, puede_cambiar_pago = ? WHERE id = ?').run(
+    name, role, modules, active, puedeCambiarPago, id
   );
   if (body.password) {
     // Cierra las sesiones abiertas de ese usuario con la contraseña anterior.

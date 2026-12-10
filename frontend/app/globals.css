@@ -342,7 +342,6 @@ button.link { background: none; border: 0; padding: 0; color: var(--accent); cur
 /* Cambiar el medio de pago de una venta ya registrada */
 .medio-pago-edit { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--border, #e5e7eb); }
 .medio-pago-edit h3 { margin: 0 0 8px; }
-.medio-pago-historial { margin: 4px 0 12px; padding-left: 18px; }
 /* Empuja un botón (p. ej. la acción destructiva) al extremo derecho de su fila. */
 .row-actions .push-end { margin-left: auto; }
 @media (max-width: 520px) {
@@ -358,3 +357,53 @@ table.historico tfoot th { border-top: 2px solid var(--border); }
 table.historico td, table.historico th { white-space: nowrap; }
 table.historico .bar-col { width: 22%; min-width: 120px; }
 table.historico .bar-track { display: block; }
+
+/* Detalle de una venta (modal en Ventas) */
+.venta-detalle { --tint: color-mix(in srgb, var(--accent) 10%, #fff); }
+.venta-pago { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; margin-bottom: 14px; }
+.badge.pago {
+  font-size: 12px; padding: 4px 10px; background: var(--tint); color: var(--accent);
+  border: 1px solid color-mix(in srgb, var(--accent) 30%, #fff);
+}
+.venta-cuenta { color: var(--muted); font-weight: 500; }
+.venta-meta {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 12px 16px;
+  margin: 0 0 14px; padding: 12px 14px; background: #f8f9fb; border: 1px solid var(--border); border-radius: var(--radius);
+}
+.venta-meta dt { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); margin-bottom: 2px; }
+.venta-meta dd { margin: 0; font-weight: 600; }
+.venta-meta-cliente { grid-column: 1 / -1; }
+.venta-meta-cliente dd .muted { font-weight: 400; }
+
+.medio-pago-historial { margin: 0 0 14px; }
+.medio-pago-historial-titulo { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); margin-bottom: 8px; }
+.medio-pago-historial ol { list-style: none; margin: 0; padding: 0 0 0 14px; border-left: 2px solid var(--border); display: grid; gap: 10px; }
+.medio-pago-historial li { position: relative; }
+.medio-pago-historial li::before {
+  content: ''; position: absolute; left: -22px; top: 4px; width: 14px; height: 14px; box-sizing: border-box; border-radius: 50%;
+  background: #fff; border: 2px solid var(--accent);
+}
+.medio-pago-cambio { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; margin-top: 2px; }
+.medio-pago-cambio .tachado { color: var(--muted); text-decoration: line-through; }
+.medio-pago-cambio .flecha { color: var(--accent); font-weight: 700; }
+
+.venta-items th { text-transform: uppercase; letter-spacing: .04em; font-size: 11px; }
+.venta-items td { padding: 10px 8px; }
+.venta-items tbody tr:last-child td { border-bottom: 0; }
+.venta-items .item-nombre { font-weight: 500; }
+.venta-items .item-sub { display: none; }
+.venta-total {
+  display: flex; justify-content: space-between; align-items: center; gap: 12px;
+  margin-top: 8px; padding: 14px 16px; border-radius: var(--radius); background: var(--tint);
+}
+.venta-total span { font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; font-size: 12px; }
+.venta-total strong { font-size: 26px; color: var(--accent); }
+.venta-acciones { margin-top: 16px; }
+@media (max-width: 520px) {
+  .venta-items .col-cant, .venta-items .col-precio { display: none; }
+  .venta-items .item-sub { display: block; margin-top: 2px; }
+  .venta-acciones { display: grid; grid-template-columns: 1fr 1fr; }
+  .venta-acciones > .btn { padding: 10px 8px; }
+  .venta-acciones > .btn:last-child:nth-child(odd) { grid-column: 1 / -1; }
+  .venta-total strong { font-size: 22px; }
+}

@@ -82,18 +82,28 @@ export default function CambiarMedioPago({ module, sale, cuentas, onChanged, onC
   );
 }
 
-// Historial de cambios de medio de pago de una venta.
+// Historial de cambios de medio de pago de una venta, como una línea de tiempo.
 export function CambiosMedioPago({ changes }) {
   if (!changes?.length) return null;
   return (
-    <ul className="small muted medio-pago-historial">
-      {changes.map((c) => (
-        <li key={c.id}>
-          {dateTime(c.created_at)} · {c.user_name} cambió el medio de pago de{' '}
-          <strong>{paymentLabel({ payment_method: c.from_method, cuenta_nombre: c.from_cuenta_nombre })}</strong> a{' '}
-          <strong>{paymentLabel({ payment_method: c.to_method, cuenta_nombre: c.to_cuenta_nombre })}</strong>
-        </li>
-      ))}
-    </ul>
+    <div className="medio-pago-historial">
+      <div className="medio-pago-historial-titulo">Cambios de medio de pago</div>
+      <ol>
+        {changes.map((c) => (
+          <li key={c.id}>
+            <div className="small muted">
+              {dateTime(c.created_at)} · {c.user_name}
+            </div>
+            <div className="medio-pago-cambio">
+              <span className="tachado">
+                {paymentLabel({ payment_method: c.from_method, cuenta_nombre: c.from_cuenta_nombre })}
+              </span>
+              <span className="flecha" aria-label="cambió a">→</span>
+              <strong>{paymentLabel({ payment_method: c.to_method, cuenta_nombre: c.to_cuenta_nombre })}</strong>
+            </div>
+          </li>
+        ))}
+      </ol>
+    </div>
   );
 }

@@ -6,7 +6,7 @@ import { useParams } from 'next/navigation';
 import { api, moduleApi } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { PAYMENT_METHODS } from '@/lib/constants';
-import { money, paymentLabel, qty, time } from '@/lib/format';
+import { money, qty, time } from '@/lib/format';
 import { useLoad } from '@/lib/useLoad';
 import { loadTicket, saveTicket, ticketKey } from '@/lib/ticket';
 import Modal from '@/components/Modal';
@@ -527,48 +527,80 @@ export default function VentasPage() {
             setDetail(null);
           }}
         >
-          <p className="muted">
-            {time(detail.created_at)} · {detail.user_name} · {paymentLabel(detail)}
-            {detail.status === 'anulada' && <span className="badge danger"> Anulada por {detail.cancelled_by_name}</span>}
-          </p>
-          <CambiosMedioPago changes={detail.payment_changes} />
-          {detail.cliente_nombre && (
-            <p>
-              Cliente: <strong>{detail.cliente_nombre}</strong>
-              {detail.cliente_direccion && <span className="muted"> · {detail.cliente_direccion}</span>}
-            </p>
-          )}
-          <table>
-            <tbody>
-              {detail.items.map((i) => (
-                <tr key={i.id}>
-                  <td>{i.product_name}</td>
-                  <td className="num">{qty(i.qty, i.unit)}</td>
-                  <td className="num">{money(i.unit_price)}</td>
-                  <td className="num">{money(i.subtotal)}</td>
+          <div className="venta-detalle">
+            <div className="venta-pago">
+              <span className="badge pago">{PAYMENT_METHODS[detail.payment_method] ?? detail.payment_method}</span>
+              {detail.cuenta_nombre && <span className="venta-cuenta">{detail.cuenta_nombre}</span>}
+              {detail.status === 'anulada' && (
+                <span className="badge danger">Anulada por {detail.cancelled_by_name}</span>
+              )}
+            </div>
+            <dl className="venta-meta">
+              <div>
+                <dt>Hora</dt>
+                <dd>{time(detail.created_at)}</dd>
+              </div>
+              <div>
+                <dt>Vendedor</dt>
+                <dd>{detail.user_name}</dd>
+              </div>
+              {detail.cliente_nombre && (
+                <div className="venta-meta-cliente">
+                  <dt>Cliente</dt>
+                  <dd>
+                    {detail.cliente_nombre}
+                    {detail.cliente_direccion && <span className="muted"> · {detail.cliente_direccion}</span>}
+                  </dd>
+                </div>
+              )}
+            </dl>
+            <CambiosMedioPago changes={detail.payment_changes} />
+            <table className="venta-items">
+              <thead>
+                <tr>
+                  <th>Producto</th>
+                  <th className="num col-cant">Cantidad</th>
+                  <th className="num col-precio">Precio</th>
+                  <th className="num">Subtotal</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-          <div className="cart-total">
-            <span>Total</span>
-            <strong>{money(detail.total)}</strong>
-          </div>
-          <div className="row-actions">
-            <button className="btn outline" onClick={() => setPrinting(detail)}>
-              Imprimir comprobante
-            </button>
-            {puedeCambiarPago(detail) && (
-              <button className="btn outline" disabled={editingPayment} onClick={() => setEditingPayment(true)}>
-                Cambiar medio de pago
+              </thead>
+              <tbody>
+                {detail.items.map((i) => (
+                  <tr key={i.id}>
+                    <td>
+                      <span className="item-nombre">{i.product_name}</span>
+                      {/* En celular cantidad y precio van debajo del nombre */}
+                      <span className="item-sub muted small">
+                        {qty(i.qty, i.unit)} × {money(i.unit_price)}
+                      </span>
+                    </td>
+                    <td className="num col-cant">{qty(i.qty, i.unit)}</td>
+                    <td className="num col-precio muted">{money(i.unit_price)}</td>
+                    <td className="num strong">{money(i.subtotal)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <div className="venta-total">
+              <span>Total</span>
+              <strong>{money(detail.total)}</strong>
+            </div>
+            <div className="row-actions venta-acciones">
+              <button className="btn outline" onClick={() => setPrinting(detail)}>
+                Imprimir comprobante
               </button>
-            )}
-            {user.role === 'admin' && detail.status === 'completada' && (
-              /* La acción destructiva va aparte, a la derecha. */
-              <button className="btn danger push-end" onClick={() => cancelSale(detail)}>
-                Anular venta
-              </button>
-            )}
+              {puedeCambiarPago(detail) && (
+                <button className="btn outline" disabled={editingPayment} onClick={() => setEditingPayment(true)}>
+                  Cambiar medio de pago
+                </button>
+              )}
+              {user.role === 'admin' && detail.status === 'completada' && (
+                /* La acción destructiva va aparte, a la derecha. */
+                <button className="btn danger push-end" onClick={() => cancelSale(detail)}>
+                  Anular venta
+                </button>
+              )}
+            </div>
           </div>
           {editingPayment && puedeCambiarPago(detail) && (
             <CambiarMedioPago

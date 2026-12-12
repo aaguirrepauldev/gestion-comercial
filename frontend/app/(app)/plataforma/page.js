@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { api, download, setToken } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { ESTADOS_NEGOCIO, MODULES, TRIAL_MAX_MODULES } from '@/lib/constants';
@@ -10,6 +10,7 @@ import Modal from '@/components/Modal';
 import { negocioLink } from '@/lib/negocio';
 import { useDialog } from '@/components/ConfirmDialog';
 import PasswordInput from '@/components/PasswordInput';
+import { copyText, selectElementText } from '@/lib/clipboard';
 
 const FILTERS = {
   todos: { label: 'Todos', test: () => true },
@@ -481,6 +482,7 @@ function UsuariosNegocio({ negocio }) {
   const [temporal, setTemporal] = useState(null);
   const [error, setError] = useState('');
   const [copied, setCopied] = useState(false);
+  const passwordRef = useRef(null);
   const dialog = useDialog();
 
   async function blanquear(u) {
@@ -502,11 +504,13 @@ function UsuariosNegocio({ negocio }) {
   }
 
   async function copy() {
-    try {
-      await navigator.clipboard.writeText(temporal.password);
-      setCopied(true);
-    } catch {
-      setCopied(false);
+    if (await copyText(temporal.password)) {
+      setCopied('ok');
+      setTimeout(() => setCopied(false), 2500);
+    } else {
+      // No se pudo copiar solo: dejamos la clave seleccionada para copiarla a mano.
+      selectElementText(passwordRef.current);
+      setCopied('fail');
     }
   }
 
@@ -514,10 +518,13 @@ function UsuariosNegocio({ negocio }) {
     <div className="mt">
       {temporal && (
         <div className="alert ok">
-          Contraseña temporal de <strong>{temporal.username}</strong>: <code style={{ fontSize: 16 }}>{temporal.password}</code>{' '}
-          <button className="btn small outline" onClick={copy}>
-            {copied ? 'Copiada' : 'Copiar'}
+          Contraseña temporal de <strong>{temporal.username}</strong>: <code ref={passwordRef} style={{ fontSize: 16, userSelect: 'all' }}>{temporal.password}</code>{' '}
+          <button type="button" className="btn small outline" onClick={copy}>
+            {copied === 'ok' ? 'Copiada ✓' : 'Copiar'}
           </button>
+          {copied === 'fail' && (
+            <span className="small"> No se pudo copiar automáticamente: ya quedó seleccionada, apretá Ctrl+C (o mantené apretado en el celular).</span>
+          )}
           <div className="small">
             Pasásela al usuario: es la única vez que se muestra. Al entrar con ella va a tener que elegir una nueva.
           </div>

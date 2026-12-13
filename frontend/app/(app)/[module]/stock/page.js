@@ -133,7 +133,7 @@ export default function StockPage() {
                   </td>
                 )}
                 <td className="actions">
-                  {p.active && p.track_stock ? (
+                  {isAdmin && p.active && p.track_stock ? (
                     <button className="btn outline small" onClick={() => setMoving(p)}>
                       Movimiento
                     </button>
@@ -205,7 +205,6 @@ export default function StockPage() {
         <StockMovementForm
           module={module}
           product={moving}
-          isAdmin={isAdmin}
           onClose={() => setMoving(null)}
           onSaved={() => {
             setMoving(null);
@@ -300,7 +299,7 @@ function ProductForm({ module, product, onClose, onSaved }) {
   );
 }
 
-function StockMovementForm({ module, product, isAdmin, onClose, onSaved }) {
+function StockMovementForm({ module, product, onClose, onSaved }) {
   const [form, setForm] = useState({ type: 'ingreso', qty: '', note: '' });
   const [error, setError] = useState('');
   const set = (field) => (e) => setForm({ ...form, [field]: e.target.value });
@@ -326,7 +325,7 @@ function StockMovementForm({ module, product, isAdmin, onClose, onSaved }) {
           <select value={form.type} onChange={set('type')}>
             <option value="ingreso">Ingreso de mercadería</option>
             <option value="egreso">Egreso (merma, vencimiento, rotura)</option>
-            {isAdmin && <option value="ajuste">Ajuste por recuento (fija el stock)</option>}
+            <option value="ajuste">Ajuste por recuento (fija el stock)</option>
           </select>
         </label>
         <label className="span-2">

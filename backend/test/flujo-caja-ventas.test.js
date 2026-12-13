@@ -193,7 +193,7 @@ describe('flujo de caja y ventas', () => {
 
 describe('movimientos de stock', () => {
   test('ingreso suma, egreso no puede dejar stock negativo y pide motivo', async () => {
-    const move = (body, token = vendedor) =>
+    const move = (body, token = admin) =>
       api.request('POST', avicola(`/products/${PECHUGA}/stock`), { token, body });
     const inicial = (await getProduct(PECHUGA)).stock;
 
@@ -203,10 +203,21 @@ describe('movimientos de stock', () => {
     assert.equal((await move({ type: 'egreso', qty: 1, note: 'merma' })).body.stock, inicial + 9);
   });
 
-  test('solo un admin puede ajustar el stock por recuento', async () => {
+  test('un vendedor no puede mover el stock a mano', async () => {
+    const antes = (await getProduct(PECHUGA)).stock;
+    for (const body of [
+      { type: 'ingreso', qty: 5 },
+      { type: 'egreso', qty: 1, note: 'merma' },
+      { type: 'ajuste', qty: 20, note: 'recuento' },
+    ]) {
+      const denied = await api.request('POST', avicola(`/products/${PECHUGA}/stock`), { token: vendedor, body });
+      assert.equal(denied.status, 403, body.type);
+    }
+    assert.equal((await getProduct(PECHUGA)).stock, antes);
+  });
+
+  test('un admin puede ajustar el stock por recuento', async () => {
     const body = { type: 'ajuste', qty: 20, note: 'recuento' };
-    const denied = await api.request('POST', avicola(`/products/${PECHUGA}/stock`), { token: vendedor, body });
-    assert.equal(denied.status, 403);
 
     const res = await api.request('POST', avicola(`/products/${PECHUGA}/stock`), { token: admin, body });
     assert.equal(res.status, 200);

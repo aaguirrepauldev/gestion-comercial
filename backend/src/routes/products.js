@@ -221,7 +221,8 @@ router.put('/:id', requireAdmin, (req, res) => {
 });
 
 // Ingreso de mercadería, egreso (merma/vencimiento) o ajuste por recuento.
-router.post('/:id/stock', (req, res) => {
+// Solo un administrador mueve el stock a mano (ingresos, egresos y ajustes). Las ventas lo descuentan solas.
+router.post('/:id/stock', requireAdmin, (req, res) => {
   const { type, qty, note } = req.body ?? {};
   const product = getProduct(req, req.params.id);
   if (!product.active) throw new HttpError(400, 'El producto está desactivado');
@@ -234,7 +235,6 @@ router.post('/:id/stock', (req, res) => {
     delta = -normalizeQty(product.unit, qty);
     if (product.stock + delta < 0) throw new HttpError(400, 'El egreso supera el stock disponible');
   } else if (type === 'ajuste') {
-    if (req.user.role !== 'admin') throw new HttpError(403, 'Solo un administrador puede ajustar stock');
     delta = normalizeQty(product.unit, qty, { allowZero: true }) - product.stock;
   } else {
     throw new HttpError(400, 'Tipo de movimiento inválido');

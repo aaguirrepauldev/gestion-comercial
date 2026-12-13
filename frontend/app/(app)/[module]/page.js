@@ -144,7 +144,6 @@ export default function DashboardPage() {
 }
 
 function Reponer({ data }) {
-  if (!data.controlStock) return <p className="muted">El control de stock está apagado (se activa desde Ventas).</p>;
   if (data.lowStock.length === 0) return <p className="muted">Todo el stock está por encima del mínimo.</p>;
   return (
     <table>

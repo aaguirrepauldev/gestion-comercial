@@ -17,7 +17,6 @@ before(async () => {
   api = await startServer();
   admin = await api.login('admin', 'admin123');
   vendedor = await api.login('avicola', 'avicola123');
-  await api.request('PUT', avicola('/settings'), { token: admin, body: { control_stock: true } });
 });
 after(() => api.close());
 
@@ -105,13 +104,12 @@ describe('flujo de caja y ventas', () => {
     assert.equal(res.body.total, 5400);
   });
 
-  test('rechaza cantidades inválidas y stock insuficiente', async () => {
+  test('rechaza cantidades inválidas', async () => {
     const sell = (items) =>
       api.request('POST', avicola('/sales'), { token: vendedor, body: { payment_method: 'efectivo', items } });
 
     assert.equal((await sell([{ product_id: HUEVOS, qty: 1.5 }])).status, 400, 'unidad con decimales');
     assert.equal((await sell([{ product_id: POLLO, qty: 0 }])).status, 400, 'cantidad cero');
-    assert.equal((await sell([{ product_id: HUEVOS, qty: 1000 }])).status, 409, 'más que el stock');
     assert.equal((await sell([{ product_id: CUADERNO, qty: 1 }])).status, 404, 'producto de otro módulo');
     assert.equal((await getProduct(HUEVOS)).stock, 38, 'una venta rechazada no toca el stock');
   });

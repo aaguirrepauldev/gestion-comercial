@@ -24,11 +24,8 @@ export default function VentasPage() {
   const products = useLoad(() => moduleApi(module, '/products'), [module]);
   const cash = useLoad(() => moduleApi(module, '/cash/current'), [module]);
   const sales = useLoad(() => moduleApi(module, '/sales'), [module]);
-  const settings = useLoad(() => moduleApi(module, '/settings'), [module]);
   const cuentas = useLoad(() => api('/cuentas'), []);
   const clientes = useLoad(() => moduleApi(module, '/clientes'), [module]);
-  const controlStock = Boolean(settings.data?.control_stock);
-  const [savingSetting, setSavingSetting] = useState(false);
 
   const [search, setSearch] = useState('');
   // El ticket en curso se recupera del navegador: no se pierde al ir a otra sección y volver.
@@ -235,19 +232,6 @@ export default function VentasPage() {
     }
   }
 
-  // Switch del rubro: con el control apagado se vende cualquier producto aunque no tenga stock.
-  async function toggleControlStock(value) {
-    setSavingSetting(true);
-    try {
-      await moduleApi(module, '/settings', { method: 'PUT', body: { control_stock: value } });
-      settings.reload();
-    } catch (err) {
-      dialog.alert({ title: 'No se pudo cambiar el control de stock', message: err.message, danger: true });
-    } finally {
-      setSavingSetting(false);
-    }
-  }
-
   const openSale = async (s) => {
     setEditingPayment(false);
     setDetail(await moduleApi(module, `/sales/${s.id}`));
@@ -267,22 +251,6 @@ export default function VentasPage() {
     <>
       <header className="page-header">
         <h1>Ventas</h1>
-        {settings.data && (
-          <label
-            className="switch"
-            title={user.role === 'admin' ? undefined : 'Solo un administrador puede cambiarlo'}
-          >
-            <input
-              type="checkbox"
-              role="switch"
-              checked={controlStock}
-              disabled={user.role !== 'admin' || savingSetting}
-              onChange={(e) => toggleControlStock(e.target.checked)}
-            />
-            <span className="switch-track" aria-hidden="true" />
-            Controlar stock
-          </label>
-        )}
       </header>
 
       {cashClosed && (
@@ -306,21 +274,20 @@ export default function VentasPage() {
                 key={p.id}
                 className="product-tile"
                 onClick={() => addToCart(p)}
-                disabled={(controlStock && p.track_stock && p.stock <= 0) || cashClosed}
+                disabled={cashClosed}
               >
                 <span className="name">{p.name}</span>
                 <span className="price">
                   {money(p.price)}
                   {p.unit === 'kg' ? ' /kg' : ''}
                 </span>
-                {controlStock &&
-                  (p.track_stock ? (
-                    <span className={`small ${p.stock <= p.min_stock ? 'danger' : 'muted'}`}>
-                      Stock: {qty(p.stock, p.unit)}
-                    </span>
-                  ) : (
-                    <span className="small muted">Sin control de stock</span>
-                  ))}
+                {p.track_stock ? (
+                  <span className={`small ${p.stock <= p.min_stock ? 'danger' : 'muted'}`}>
+                    Stock: {qty(p.stock, p.unit)}
+                  </span>
+                ) : (
+                  <span className="small muted">Sin control de stock</span>
+                )}
               </button>
             ))}
             {filtered.length === 0 && <p className="muted">Sin resultados.</p>}

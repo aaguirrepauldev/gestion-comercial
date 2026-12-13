@@ -116,6 +116,15 @@ th { text-align: left; font-size: 12px; color: var(--muted); font-weight: 600; p
 td { padding: 8px; border-bottom: 1px solid #f0f1f3; vertical-align: middle; }
 .num { text-align: right; white-space: nowrap; }
 .actions { white-space: nowrap; text-align: right; }
+.stock-actions { display: inline-grid; grid-template-columns: 96px 64px 86px; gap: 6px; justify-content: end; }
+.stock-actions .btn { width: 100%; text-align: center; }
+.nowrap { white-space: nowrap; }
+.btn.danger-text { color: var(--danger); }
+.btn.danger-text:hover { background: #fee2e2; border-color: #fecaca; }
+.btn.ok-text { color: var(--ok); }
+.btn.ok-text:hover { background: #dcfce7; border-color: #bbf7d0; }
+.card-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+.card-head h2 { margin: 0; }
 table.hover tbody tr { cursor: pointer; }
 table.hover tbody tr:hover { background: #f7f8fa; }
 tr.struck td { color: var(--muted); text-decoration: line-through; }

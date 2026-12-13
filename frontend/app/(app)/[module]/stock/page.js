@@ -34,11 +34,11 @@ export default function StockPage() {
     ...(showInactive && { all: '1' }),
   }).toString();
   const products = useLoad(() => moduleApi(module, `/products?${query}`), [module, query]);
-  const movements = useLoad(() => moduleApi(module, '/products/movements?limit=30'), [module]);
+  const [movementsVersion, setMovementsVersion] = useState(0);
 
   const refresh = () => {
     products.reload();
-    movements.reload();
+    setMovementsVersion((v) => v + 1);
   };
 
   async function toggleActive(p) {
@@ -96,98 +96,75 @@ export default function StockPage() {
         </div>
 
         {products.error && <div className="alert error">{products.error.message}</div>}
-        <table>
-          <thead>
-            <tr>
-              <th>Código</th>
-              <th>Producto</th>
-              <th>Categoría</th>
-              {isAdmin && <th className="num">Costo</th>}
-              <th className="num">Precio</th>
-              <th className="num">Stock</th>
-              <th className="num">Mínimo</th>
-              <th />
-            </tr>
-          </thead>
-          <tbody>
-            {(products.data ?? []).map((p) => (
-              <tr key={p.id} className={p.active ? '' : 'struck'}>
-                <td className="muted">{p.code}</td>
-                <td>
-                  {p.name} {p.unit === 'kg' && <span className="badge">kg</span>}
-                </td>
-                <td className="muted">{p.category}</td>
-                {isAdmin && <td className="num">{money(p.cost)}</td>}
-                <td className="num">{money(p.price)}</td>
-                {p.track_stock ? (
-                  <>
-                    <td className={`num ${p.stock <= p.min_stock ? 'danger strong' : ''}`}>
-                      {p.stock < 0 && <span className="badge danger" title="Se vendió más de lo que había cargado">Negativo</span>}{' '}
-                      {qty(p.stock, p.unit)}
-                    </td>
-                    <td className="num muted">{qty(p.min_stock, p.unit)}</td>
-                  </>
-                ) : (
-                  <td className="num muted" colSpan={2}>
-                    No controla stock
-                  </td>
-                )}
-                <td className="actions">
-                  {isAdmin && p.active && p.track_stock ? (
-                    <button className="btn outline small" onClick={() => setMoving(p)}>
-                      Movimiento
-                    </button>
-                  ) : null}
-                  {isAdmin && (
-                    <>
-                      <button className="btn ghost small" onClick={() => setEditing(p)}>
-                        Editar
-                      </button>
-                      <button className="btn ghost small" onClick={() => toggleActive(p)}>
-                        {p.active ? 'Desactivar' : 'Activar'}
-                      </button>
-                    </>
-                  )}
-                </td>
+        <div className="table-x">
+          <table>
+            <thead>
+              <tr>
+                <th>Código</th>
+                <th>Producto</th>
+                <th>Categoría</th>
+                {isAdmin && <th className="num">Costo</th>}
+                <th className="num">Precio</th>
+                <th className="num">Stock</th>
+                <th className="num">Mínimo</th>
+                {isAdmin && <th className="actions">Acciones</th>}
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {(products.data ?? []).map((p) => (
+                <tr key={p.id} className={p.active ? '' : 'struck'}>
+                  <td className="muted nowrap">{p.code}</td>
+                  <td>
+                    {p.name} {p.unit === 'kg' && <span className="badge">kg</span>}
+                  </td>
+                  <td className="muted">{p.category}</td>
+                  {isAdmin && <td className="num">{money(p.cost)}</td>}
+                  <td className="num">{money(p.price)}</td>
+                  {p.track_stock ? (
+                    <>
+                      <td className={`num ${p.stock <= p.min_stock ? 'danger strong' : ''}`}>
+                        {p.stock < 0 && <span className="badge danger" title="Se vendió más de lo que había cargado">Negativo</span>}{' '}
+                        {qty(p.stock, p.unit)}
+                      </td>
+                      <td className="num muted">{qty(p.min_stock, p.unit)}</td>
+                    </>
+                  ) : (
+                    <td className="num muted" colSpan={2}>
+                      No controla stock
+                    </td>
+                  )}
+                  {isAdmin && (
+                    <td className="actions">
+                      {/* Tres lugares fijos: si el producto no admite movimientos queda el hueco y las filas no se corren. */}
+                      <div className="stock-actions">
+                        {p.active && p.track_stock ? (
+                          <button className="btn outline small" onClick={() => setMoving(p)}>
+                            Movimiento
+                          </button>
+                        ) : (
+                          <span className="stock-actions-empty" aria-hidden="true" />
+                        )}
+                        <button className="btn outline small" onClick={() => setEditing(p)}>
+                          Editar
+                        </button>
+                        <button
+                          className={`btn outline small ${p.active ? 'danger-text' : 'ok-text'}`}
+                          onClick={() => toggleActive(p)}
+                        >
+                          {p.active ? 'Desactivar' : 'Activar'}
+                        </button>
+                      </div>
+                    </td>
+                  )}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
         {products.data?.length === 0 && <p className="muted">No hay productos.</p>}
       </section>
 
-      <section className="card">
-        <h2>Últimos movimientos</h2>
-        <table>
-          <thead>
-            <tr>
-              <th>Fecha</th>
-              <th>Producto</th>
-              <th>Tipo</th>
-              <th className="num">Cantidad</th>
-              <th className="num">Stock resultante</th>
-              <th>Usuario</th>
-              <th>Nota</th>
-            </tr>
-          </thead>
-          <tbody>
-            {(movements.data ?? []).map((m) => (
-              <tr key={m.id}>
-                <td>{dateTime(m.created_at)}</td>
-                <td>{m.product_name}</td>
-                <td>{STOCK_MOVEMENT_TYPES[m.type]}</td>
-                <td className={`num ${m.qty < 0 ? 'danger' : 'ok'}`}>
-                  {m.qty > 0 ? '+' : ''}
-                  {qty(m.qty, m.unit)}
-                </td>
-                <td className="num">{qty(m.stock_after, m.unit)}</td>
-                <td>{m.user_name}</td>
-                <td className="muted">{m.note}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </section>
+      <StockMovements module={module} version={movementsVersion} />
 
       {editing && (
         <ProductForm
@@ -213,6 +190,128 @@ export default function StockPage() {
         />
       )}
     </>
+  );
+}
+
+const MOVEMENTS_PAGE_SIZE = 10;
+
+// Todos los movimientos de stock del rubro, paginados en el servidor y filtrables por fecha.
+// `version` cambia cuando se registra un movimiento o se edita un producto, para recargar la página actual.
+function StockMovements({ module, version }) {
+  const [range, setRange] = useState({ desde: '', hasta: '' });
+  const [page, setPage] = useState(1);
+
+  const query = new URLSearchParams({
+    page: String(page),
+    page_size: String(MOVEMENTS_PAGE_SIZE),
+    ...(range.desde && { desde: range.desde }),
+    ...(range.hasta && { hasta: range.hasta }),
+  }).toString();
+  const { data, error, loading } = useLoad(() => moduleApi(module, `/products/movements?${query}`), [module, query, version]);
+
+  // Cambiar el rango vuelve a la primera página.
+  const changeRange = (next) => {
+    setRange((r) => ({ ...r, ...next }));
+    setPage(1);
+  };
+  const items = data?.items ?? [];
+  const current = data?.page ?? page;
+  const pages = data?.pages ?? 1;
+  const first = data && data.total ? (current - 1) * data.page_size + 1 : 0;
+
+  return (
+    <section className="card">
+      <div className="card-head">
+        <div>
+          <h2>Movimientos de stock</h2>
+          <p className="muted small">
+            {data
+              ? data.total
+                ? `${data.total.toLocaleString('es-AR')} movimiento${data.total === 1 ? '' : 's'}${range.desde || range.hasta ? ' en el rango' : ''}`
+                : 'Sin movimientos'
+              : 'Cargando…'}
+          </p>
+        </div>
+        <div className="date-range" role="group" aria-label="Rango de fechas">
+          <svg className="date-range-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <rect x="3" y="4" width="18" height="18" rx="2" />
+            <line x1="16" y1="2" x2="16" y2="6" />
+            <line x1="8" y1="2" x2="8" y2="6" />
+            <line x1="3" y1="10" x2="21" y2="10" />
+          </svg>
+          <label>
+            <span>Desde</span>
+            <input type="date" value={range.desde} max={range.hasta || undefined} onChange={(e) => changeRange({ desde: e.target.value })} />
+          </label>
+          <span className="date-range-sep" aria-hidden="true">→</span>
+          <label>
+            <span>Hasta</span>
+            <input type="date" value={range.hasta} min={range.desde || undefined} onChange={(e) => changeRange({ hasta: e.target.value })} />
+          </label>
+          {(range.desde || range.hasta) && (
+            <button className="date-range-reset" onClick={() => changeRange({ desde: '', hasta: '' })} title="Ver todos">
+              ✕<span className="sr-only">Quitar filtro de fechas</span>
+            </button>
+          )}
+        </div>
+      </div>
+
+      {error && <div className="alert error">{error.message}</div>}
+      <div className="table-x" style={loading ? { opacity: 0.6 } : undefined}>
+        <table>
+          <thead>
+            <tr>
+              <th>Fecha</th>
+              <th>Producto</th>
+              <th>Tipo</th>
+              <th className="num">Cantidad</th>
+              <th className="num">Stock resultante</th>
+              <th>Usuario</th>
+              <th>Nota</th>
+            </tr>
+          </thead>
+          <tbody>
+            {items.map((m) => (
+              <tr key={m.id}>
+                <td className="nowrap">{dateTime(m.created_at)}</td>
+                <td>{m.product_name}</td>
+                <td>{STOCK_MOVEMENT_TYPES[m.type]}</td>
+                <td className={`num ${m.qty < 0 ? 'danger' : 'ok'}`}>
+                  {m.qty > 0 ? '+' : ''}
+                  {qty(m.qty, m.unit)}
+                </td>
+                <td className="num">{qty(m.stock_after, m.unit)}</td>
+                <td>{m.user_name}</td>
+                <td className="muted">{m.note}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {data && data.total === 0 && (
+        <p className="muted">{range.desde || range.hasta ? 'No hay movimientos en ese rango de fechas.' : 'Todavía no hay movimientos.'}</p>
+      )}
+
+      {pages > 1 && (
+        <nav className="pager" aria-label="Páginas de movimientos">
+          <button className="btn outline small" disabled={current === 1} onClick={() => setPage(1)} title="Primera página">
+            «
+          </button>
+          <button className="btn outline small" disabled={current === 1} onClick={() => setPage(current - 1)}>
+            ‹ Anterior
+          </button>
+          <span className="small muted">
+            Página {current} de {pages} · {first}–{first + items.length - 1} de {data.total.toLocaleString('es-AR')}
+          </span>
+          <button className="btn outline small" disabled={current === pages} onClick={() => setPage(current + 1)}>
+            Siguiente ›
+          </button>
+          <button className="btn outline small" disabled={current === pages} onClick={() => setPage(pages)} title="Última página">
+            »
+          </button>
+        </nav>
+      )}
+    </section>
   );
 }
 

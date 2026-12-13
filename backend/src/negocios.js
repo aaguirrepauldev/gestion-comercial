@@ -22,6 +22,8 @@ export function negocioStatus(row, today = todayLocal()) {
     plan: row.plan,
     estado_guardado: row.estado,
     vence_el: row.vence_el,
+    // Módulo de presupuestos, lo habilita el superadmin desde Plataforma.
+    presupuestos: Boolean(row.presupuestos),
   };
   if (row.estado === 'suspendido') return { ...base, estado: 'suspendido', dias_restantes: null, solo_lectura: true, bloqueado: true };
   if (!row.vence_el) return { ...base, estado: row.estado, dias_restantes: null, solo_lectura: false, bloqueado: false };

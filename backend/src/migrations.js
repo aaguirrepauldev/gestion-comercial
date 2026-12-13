@@ -411,4 +411,51 @@ export const migrations = [
     name: 'ajustes por rubro: sin switch de controlar stock',
     up: (db) => db.exec('DROP TABLE IF EXISTS module_settings'),
   },
+  {
+    // Presupuestos: el superadmin los habilita por negocio (negocios.presupuestos) y quedan disponibles en
+    // todos sus rubros. Cada presupuesto es de un rubro, tiene su propia numeración y un cliente obligatorio
+    // (con copia de sus datos). Los ítems guardan nombre y precio del momento en que se emitió.
+    // "Vencido" no se guarda: se calcula con vence_el. Al convertirlo en venta queda venta_id.
+    name: 'presupuestos',
+    up: (db) =>
+      db.exec(`
+      ALTER TABLE negocios ADD COLUMN presupuestos INTEGER NOT NULL DEFAULT 0;
+
+      CREATE TABLE presupuestos (
+        id                INTEGER PRIMARY KEY AUTOINCREMENT,
+        negocio_id        INTEGER NOT NULL REFERENCES negocios(id),
+        module            TEXT NOT NULL,
+        numero            INTEGER NOT NULL,
+        cliente_id        INTEGER NOT NULL REFERENCES clientes(id),
+        cliente_nombre    TEXT NOT NULL,
+        cliente_direccion TEXT,
+        cliente_telefono  TEXT,
+        fecha             TEXT NOT NULL,  -- 'YYYY-MM-DD'
+        vence_el          TEXT NOT NULL,  -- 'YYYY-MM-DD' inclusive
+        total             REAL NOT NULL,
+        notas             TEXT,
+        status            TEXT NOT NULL DEFAULT 'emitido' CHECK (status IN ('emitido','convertido','anulado')),
+        user_id           INTEGER NOT NULL REFERENCES users(id),
+        sale_id           INTEGER REFERENCES sales(id),
+        cancelled_by      INTEGER REFERENCES users(id),
+        cancelled_at      TEXT,
+        created_at        TEXT NOT NULL
+      );
+      CREATE UNIQUE INDEX ux_presupuestos_numero ON presupuestos(negocio_id, module, numero);
+      CREATE INDEX ix_presupuestos_cliente ON presupuestos(cliente_id);
+
+      CREATE TABLE presupuesto_items (
+        id             INTEGER PRIMARY KEY AUTOINCREMENT,
+        presupuesto_id INTEGER NOT NULL REFERENCES presupuestos(id),
+        product_id     INTEGER NOT NULL REFERENCES products(id),
+        product_name   TEXT NOT NULL,
+        unit           TEXT NOT NULL,
+        qty            REAL NOT NULL,
+        unit_price     REAL NOT NULL,
+        subtotal       REAL NOT NULL
+      );
+      CREATE INDEX ix_presupuesto_items ON presupuesto_items(presupuesto_id);
+      CREATE UNIQUE INDEX ux_presupuestos_sale ON presupuestos(sale_id) WHERE sale_id IS NOT NULL;
+      `),
+  },
 ];

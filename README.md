@@ -7,6 +7,16 @@ Control de stock, ventas, cierre de caja y usuarios, para **varios negocios (cli
 
 Cada rubro es un **módulo separado** dentro del negocio: tiene su propio stock, sus ventas y su caja. Los usuarios pueden tener acceso a uno o a ambos.
 
+## Presupuestos
+
+Opcional por negocio: lo habilita el superadmin en **Plataforma → negocio → Editar → Presupuestos**, y aparece la sección **📄 Presupuestos** en todos sus rubros.
+
+- Se arma con productos del rubro, un **cliente obligatorio**, fecha, fecha de vencimiento (+15 días por defecto) y observaciones. Los precios quedan fijos al emitir. Cada rubro tiene su numeración.
+- Se imprime en **A4** o se guarda como **PDF** desde el diálogo de impresión (como el comprobante de venta).
+- Estados: **vigente**, **vencido** (se calcula con la fecha), **convertido** y **anulado** (solo el admin anula).
+- **Convertir en venta** pasa productos y cliente al ticket de Ventas. Si está vigente, la venta respeta los precios del presupuesto; si venció, se cobra a precios actuales. Si después se anula la venta, el presupuesto vuelve a estar emitido.
+- No reserva stock ni tiene descuentos (por ahora).
+
 ## Clientes y suscripciones
 
 Todos los negocios comparten la misma API y la misma base, pero cada uno ve solo sus datos:

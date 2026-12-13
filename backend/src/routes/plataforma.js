@@ -63,7 +63,7 @@ router.post('/negocios', (req, res) => {
   res.status(201).json(negocioDetail(getNegocio(negocioId)));
 });
 
-// Editar datos y estado: suspender/reactivar, corregir el vencimiento, cambiar rubros o plan.
+// Editar datos y estado: suspender/reactivar, corregir el vencimiento, cambiar rubros o plan, habilitar presupuestos.
 router.put('/negocios/:id', (req, res) => {
   const row = findNegocio(req.params.id);
   const body = req.body ?? {};
@@ -83,9 +83,11 @@ router.put('/negocios/:id', (req, res) => {
   if (body.modules !== undefined || body.estado !== undefined) checkTrialModules(estado, modules);
   const text = (key) => (body[key] !== undefined ? String(body[key] ?? '').trim() || null : row[key]);
 
+  const presupuestos = body.presupuestos !== undefined ? (body.presupuestos ? 1 : 0) : row.presupuestos;
+
   db.prepare(
-    'UPDATE negocios SET nombre = ?, slug = ?, estado = ?, vence_el = ?, modules = ?, plan = ?, contacto = ?, notas = ? WHERE id = ?'
-  ).run(nombre, slug, estado, venceEl, modules, text('plan') ?? row.plan, text('contacto'), text('notas'), row.id);
+    'UPDATE negocios SET nombre = ?, slug = ?, estado = ?, vence_el = ?, modules = ?, plan = ?, contacto = ?, notas = ?, presupuestos = ? WHERE id = ?'
+  ).run(nombre, slug, estado, venceEl, modules, text('plan') ?? row.plan, text('contacto'), text('notas'), presupuestos, row.id);
   res.json(negocioDetail(getNegocio(row.id)));
 });
 

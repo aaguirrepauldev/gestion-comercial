@@ -9,6 +9,8 @@ import { LAST_MODULE_KEY, MODULES } from '@/lib/constants';
 const NAV = [
   { path: '', label: 'Inicio', icon: '🏠' },
   { path: '/ventas', label: 'Ventas', icon: '🛒' },
+  // Solo si el negocio tiene habilitados los presupuestos (lo decide el superadmin).
+  { path: '/presupuestos', label: 'Presupuestos', icon: '📄', presupuestos: true },
   { path: '/stock', label: 'Stock', icon: '📦' },
   { path: '/caja', label: 'Caja', icon: '💵' },
   { path: '/clientes', label: 'Clientes', icon: '🧑' },
@@ -61,7 +63,7 @@ export default function Sidebar() {
           )}
 
           <nav>
-            {NAV.map((item) => (
+            {NAV.filter((item) => !item.presupuestos || user.negocio?.presupuestos).map((item) => (
               <Fragment key={item.path}>{link(`/${current}${item.path}`, item.icon, item.label)}</Fragment>
             ))}
             {user.role === 'admin' && link('/usuarios', '👥', 'Usuarios')}

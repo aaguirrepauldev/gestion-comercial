@@ -6,6 +6,7 @@ import { HttpError, normalizeQty, round2, round3, toNumber } from '../util.js';
 import { getOpenSession } from './cash.js';
 import { cuentaLabel, getCuenta, hasActiveCuentas } from './cuentas.js';
 import { clienteLabel, getCliente } from './clientes.js';
+import { presupuestoParaVenta } from './presupuestos.js';
 
 const router = Router({ mergeParams: true });
 
@@ -20,6 +21,7 @@ function getSale(req, id) {
     .get(Number(id), req.negocioId, req.params.module);
   if (!sale) throw new HttpError(404, 'Venta no encontrada');
   sale.items = db.prepare('SELECT * FROM sale_items WHERE sale_id = ? ORDER BY id').all(sale.id);
+  sale.presupuesto = db.prepare('SELECT id, numero FROM presupuestos WHERE sale_id = ?').get(sale.id) ?? null;
   sale.payment_changes = db
     .prepare(
       `SELECT c.*, u.name AS user_name FROM sale_payment_changes c JOIN users u ON u.id = c.user_id
@@ -59,13 +61,14 @@ router.get('/:id', (req, res) => res.json(getSale(req, req.params.id)));
 
 // Subtotal de una línea. En los productos por kg el vendedor puede cargar el importe final en lugar del peso:
 // ese importe es el que se cobra, siempre que coincida con el peso (redondeado a gramos) dentro del error de redondeo.
-function lineSubtotal(product, qty, importe) {
-  const calculado = round2(qty * product.price);
+// `price` es el precio por unidad o kg que se cobra (el del producto, o el de un presupuesto vigente).
+function lineSubtotal(product, qty, importe, price = product.price) {
+  const calculado = round2(qty * price);
   if (importe === undefined || importe === null || importe === '') return calculado;
   if (product.unit !== 'kg') throw new HttpError(400, `"${product.name}" no se vende por importe`);
   const monto = round2(toNumber(importe, 'Importe'));
   if (monto <= 0) throw new HttpError(400, 'El importe debe ser mayor a cero');
-  if (Math.abs(monto - qty * product.price) > product.price * 0.0005 + 0.01) {
+  if (Math.abs(monto - qty * price) > price * 0.0005 + 0.01) {
     throw new HttpError(400, `El importe no coincide con el peso de "${product.name}"`);
   }
   return monto;
@@ -88,7 +91,7 @@ function validatePayment(negocioId, paymentMethod, cuentaId) {
 
 router.post('/', (req, res) => {
   const { module } = req.params;
-  const { items, payment_method, cuenta_id, cliente_id } = req.body ?? {};
+  const { items, payment_method, cuenta_id, cliente_id, presupuesto_id } = req.body ?? {};
   if (!Array.isArray(items) || items.length === 0) throw new HttpError(400, 'La venta no tiene productos');
   const cuenta = validatePayment(req.negocioId, payment_method, cuenta_id);
   // El cliente es opcional; si viene, tiene que ser un cliente activo del rubro.
@@ -99,7 +102,11 @@ router.post('/', (req, res) => {
   }
   const session = getOpenSession(req.negocioId, module);
   if (!session) throw new HttpError(409, 'La caja está cerrada. Abrí la caja antes de vender.');
-
+  // Venta que sale de un presupuesto: si sigue vigente se cobran sus precios (los productos que se agreguen
+  // aparte van al precio actual); si venció, todo va a precio actual. El presupuesto queda convertido.
+  const desde = presupuesto_id !== undefined && presupuesto_id !== null && presupuesto_id !== ''
+    ? presupuestoParaVenta(req, presupuesto_id)
+    : null;
 
   const saleId = tx(() => {
     // Agrupa líneas repetidas del mismo producto
@@ -115,19 +122,20 @@ router.post('/', (req, res) => {
         .prepare('SELECT * FROM products WHERE id = ? AND negocio_id = ? AND module = ? AND active = 1')
         .get(pid, req.negocioId, module);
       if (!product) throw new HttpError(404, `Producto ${pid} no encontrado`);
+      const price = desde?.precios?.get(product.id) ?? product.price;
       let qty = 0;
       let subtotal = 0;
       for (const it of reqItems) {
         const q = normalizeQty(product.unit, it.qty);
         qty += q;
-        subtotal += lineSubtotal(product, q, it.importe);
+        subtotal += lineSubtotal(product, q, it.importe, price);
       }
       qty = round3(qty);
       subtotal = round2(subtotal);
       // Los productos que controlan stock lo descuentan siempre: si no alcanza, queda en negativo y la
       // venta sale igual. Los que no controlan stock (p. ej. el pollo en la avícola) no lo tocan.
       const tracked = Boolean(product.track_stock);
-      lines.push({ product, qty, tracked, subtotal });
+      lines.push({ product, price, qty, tracked, subtotal });
     }
     const total = round2(lines.reduce((acc, l) => acc + l.subtotal, 0));
 
@@ -149,12 +157,19 @@ router.post('/', (req, res) => {
       `INSERT INTO sale_items (sale_id, product_id, product_name, unit, qty, unit_price, subtotal)
        VALUES (?, ?, ?, ?, ?, ?, ?)`
     );
-    for (const { product, qty, tracked, subtotal } of lines) {
-      insertItem.run(id, product.id, product.name, product.unit, qty, product.price, subtotal);
+    for (const { product, price, qty, tracked, subtotal } of lines) {
+      insertItem.run(id, product.id, product.name, product.unit, qty, price, subtotal);
       if (!tracked) continue;
       const stockAfter = round3(product.stock - qty);
       db.prepare('UPDATE products SET stock = ? WHERE id = ?').run(stockAfter, product.id);
       recordStockMovement({ productId: product.id, type: 'venta', qty: -qty, stockAfter, saleId: id, userId: req.user.id });
+    }
+    if (desde) {
+      // La condición evita convertir dos veces el mismo presupuesto si se cobra a la vez desde dos equipos.
+      const { changes } = db
+        .prepare("UPDATE presupuestos SET status = 'convertido', sale_id = ? WHERE id = ? AND status = 'emitido'")
+        .run(id, desde.presupuesto.id);
+      if (changes !== 1) throw new HttpError(409, `El presupuesto #${desde.presupuesto.numero} ya se convirtió en venta`);
     }
     return id;
   });
@@ -185,6 +200,8 @@ router.post('/:id/cancel', requireAdmin, (req, res) => {
     db.prepare(
       "UPDATE sales SET status = 'anulada', cancelled_by = ?, cancelled_at = now_local() WHERE id = ?"
     ).run(req.user.id, sale.id);
+    // Si la venta salía de un presupuesto, el presupuesto vuelve a quedar emitido (vigente o vencido según su fecha).
+    db.prepare("UPDATE presupuestos SET status = 'emitido', sale_id = NULL WHERE sale_id = ?").run(sale.id);
   });
   res.json(getSale(req, sale.id));
 });

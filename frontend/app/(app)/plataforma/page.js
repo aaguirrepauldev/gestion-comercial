@@ -363,6 +363,7 @@ function EditarNegocio({ negocio, onSaved }) {
     modules: negocio.modules,
     contacto: negocio.contacto ?? '',
     notas: negocio.notas ?? '',
+    presupuestos: negocio.presupuestos,
   });
   const [msg, setMsg] = useState({ error: '', ok: '' });
   const set = (key) => (e) => setForm({ ...form, [key]: e.target.value });
@@ -429,6 +430,20 @@ function EditarNegocio({ negocio, onSaved }) {
         {enPrueba && (
           <p className="small muted span-all">En prueba se permite un solo rubro. Pasalo a Activo para habilitar varios.</p>
         )}
+      </fieldset>
+      <fieldset className="span-2">
+        <legend>Funciones</legend>
+        <label className="switch">
+          <input
+            type="checkbox"
+            role="switch"
+            checked={Boolean(form.presupuestos)}
+            onChange={(e) => setForm({ ...form, presupuestos: e.target.checked })}
+          />
+          <span className="switch-track" aria-hidden="true" />
+          Presupuestos
+        </label>
+        <p className="small muted">Suma la sección Presupuestos en todos los rubros del negocio.</p>
       </fieldset>
       <label className="span-2">
         Notas internas

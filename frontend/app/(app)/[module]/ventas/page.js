@@ -35,6 +35,7 @@ export default function VentasPage() {
   const [payment, setPayment] = useState(saved.payment);
   const [cuentaId, setCuentaId] = useState(saved.cuentaId); // cuenta que recibió la transferencia
   const [cliente, setCliente] = useState(saved.cliente); // cliente (opcional) de la venta
+  const [presupuesto, setPresupuesto] = useState(saved.presupuesto); // presupuesto del que sale el ticket
   const [message, setMessage] = useState(null);
   const [messageHover, setMessageHover] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -48,8 +49,8 @@ export default function VentasPage() {
 
   // Guarda el ticket en cada cambio (al cobrar o vaciarlo queda borrado).
   useEffect(() => {
-    saveTicket(storageKey, { cart, payment, cuentaId, cliente });
-  }, [storageKey, cart, payment, cuentaId, cliente]);
+    saveTicket(storageKey, { cart, payment, cuentaId, cliente, presupuesto });
+  }, [storageKey, cart, payment, cuentaId, cliente, presupuesto]);
 
   // Si se cobra o se cambia el ticket en otra pestaña del navegador, esta lo sigue (evita cobrarlo dos veces).
   useEffect(() => {
@@ -60,6 +61,7 @@ export default function VentasPage() {
       setPayment(t.payment);
       setCuentaId(t.cuentaId);
       setCliente(t.cliente);
+      setPresupuesto(t.presupuesto);
     };
     window.addEventListener('storage', onStorage);
     return () => window.removeEventListener('storage', onStorage);
@@ -124,16 +126,18 @@ export default function VentasPage() {
   }, [products.data, search]);
 
   // En los productos por kg el peso se carga en gramos; n queda siempre en la unidad del producto (kg o unidades).
+  // Las líneas que vienen de un presupuesto vigente se cobran a su precio (`precio`), no al actual.
   const lines = cart.map((l) => {
+    const price = l.precio ?? l.product.price;
     const entered = Number(l.qty.replace(',', '.'));
     // Por importe: se carga lo que se cobra y el peso sale de dividir por el precio (a gramos, como la balanza).
     if (l.product.unit === 'kg' && l.mode === '$') {
       const importe = Math.round(entered * 100) / 100;
-      const n = Math.round((importe / l.product.price) * 1000) / 1000;
-      return { ...l, n, importe, subtotal: Number.isFinite(importe) && importe > 0 ? importe : 0 };
+      const n = Math.round((importe / price) * 1000) / 1000;
+      return { ...l, price, n, importe, subtotal: Number.isFinite(importe) && importe > 0 ? importe : 0 };
     }
     const n = l.product.unit === 'kg' ? entered / 1000 : entered;
-    return { ...l, n, subtotal: Number.isFinite(n) ? n * l.product.price : 0 };
+    return { ...l, price, n, subtotal: Number.isFinite(n) ? n * price : 0 };
   });
   const total = lines.reduce((acc, l) => acc + l.subtotal, 0);
 
@@ -180,8 +184,15 @@ export default function VentasPage() {
     setCart([]);
     setCuentaId('');
     setCliente(null);
+    setPresupuesto(null);
     setMessage(null);
   }
+
+  // Desvincula el ticket del presupuesto: los productos quedan, pero a precio actual.
+  const quitarPresupuesto = () => {
+    setPresupuesto(null);
+    setCart((c) => c.map(({ precio, ...l }) => l));
+  };
 
   async function checkout() {
     setBusy(true);
@@ -193,6 +204,7 @@ export default function VentasPage() {
           payment_method: payment,
           ...(cuentaElegida && { cuenta_id: Number(cuentaElegida) }),
           ...(cliente && { cliente_id: cliente.id }),
+          ...(presupuesto && { presupuesto_id: presupuesto.id }),
           items: lines.map((l) => ({ product_id: l.product.id, qty: l.n, ...(l.importe !== undefined && { importe: l.importe }) })),
         },
       });
@@ -200,6 +212,7 @@ export default function VentasPage() {
       // Cada transferencia pide elegir la cuenta de nuevo, para no anotarla en la equivocada.
       setCuentaId('');
       setCliente(null);
+      setPresupuesto(null);
       setMessage({ type: 'ok', text: `Venta #${sale.numero} registrada por ${money(sale.total)}`, sale });
       if (autoPrint) setPrinting(sale);
       products.reload();
@@ -303,6 +316,17 @@ export default function VentasPage() {
               </button>
             )}
           </div>
+          {presupuesto && (
+            <div className="alert warn alert-row">
+              <span className="alert-text">
+                Desde el presupuesto #{presupuesto.numero}
+                {presupuesto.vigente ? ', con sus precios.' : ': está vencido, se cobra a precios actuales.'}
+              </span>
+              <button className="alert-close" aria-label="Quitar el presupuesto" title="Quitar el presupuesto" onClick={quitarPresupuesto}>
+                ✕
+              </button>
+            </div>
+          )}
           <div className="cart-items">
             {lines.length === 0 ? (
               <p className="muted">Seleccioná productos para agregarlos.</p>
@@ -314,8 +338,9 @@ export default function VentasPage() {
                       <td>
                         {l.product.name}
                         <div className="small muted">
-                          {money(l.product.price)}
+                          {money(l.price)}
                           {l.product.unit === 'kg' ? ' /kg' : ''}
+                          {l.precio !== undefined && l.precio !== l.product.price && ' · precio del presupuesto'}
                         </div>
                       </td>
                       <td className="qty-cell">

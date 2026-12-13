@@ -121,7 +121,10 @@ export default function StockPage() {
                 <td className="num">{money(p.price)}</td>
                 {p.track_stock ? (
                   <>
-                    <td className={`num ${p.stock <= p.min_stock ? 'danger strong' : ''}`}>{qty(p.stock, p.unit)}</td>
+                    <td className={`num ${p.stock <= p.min_stock ? 'danger strong' : ''}`}>
+                      {p.stock < 0 && <span className="badge danger" title="Se vendió más de lo que había cargado">Negativo</span>}{' '}
+                      {qty(p.stock, p.unit)}
+                    </td>
                     <td className="num muted">{qty(p.min_stock, p.unit)}</td>
                   </>
                 ) : (

@@ -235,7 +235,7 @@ export default function VentasPage() {
     }
   }
 
-  // Switch del rubro: con el control apagado se vende cualquier producto aunque no tenga stock.
+  // Switch del rubro: prendido, cada venta descuenta stock (puede quedar en negativo); apagado, no lo toca.
   async function toggleControlStock(value) {
     setSavingSetting(true);
     try {
@@ -306,7 +306,7 @@ export default function VentasPage() {
                 key={p.id}
                 className="product-tile"
                 onClick={() => addToCart(p)}
-                disabled={(controlStock && p.track_stock && p.stock <= 0) || cashClosed}
+                disabled={cashClosed}
               >
                 <span className="name">{p.name}</span>
                 <span className="price">

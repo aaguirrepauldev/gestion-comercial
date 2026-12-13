@@ -2,7 +2,8 @@ import { after, before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { startServer } from './helpers.js';
 
-// Productos que no controlan stock (p. ej. pollo y supremas en la avícola): se venden aunque no haya existencias.
+// Control de stock del rubro y de cada producto. Con control, la venta descuenta aunque el stock quede en
+// negativo; sin control (p. ej. pollo y supremas en la avícola) no se toca el stock.
 const POLLO = 11; // avícola, kg, stock 85.5, mínimo 20
 
 let api, admin, vendedor;
@@ -52,9 +53,26 @@ describe('control de stock del rubro (switch de Ventas)', () => {
 describe('producto sin control de stock (con el rubro controlando)', () => {
   after(() => api.close());
 
-  test('por defecto un producto controla stock y no se vende de más', async () => {
-    assert.equal((await getProduct(POLLO)).track_stock, 1);
-    assert.equal((await sell(100)).status, 409);
+  test('por defecto un producto controla stock: se vende aunque no alcance y queda en negativo', async () => {
+    const before = await getProduct(POLLO);
+    assert.equal(before.track_stock, 1);
+    const res = await sell(100);
+    assert.equal(res.status, 201);
+    const after = await getProduct(POLLO);
+    assert.equal(after.stock, Math.round((before.stock - 100) * 1000) / 1000);
+    assert.ok(after.stock < 0);
+
+    const low = await api.request('GET', avicola('/products?low=1'), { token: admin });
+    assert.ok(low.body.some((p) => p.id === POLLO), 'el stock negativo aparece en stock bajo');
+
+    // Con stock en negativo se puede seguir vendiendo.
+    const otra = await sell(1);
+    assert.equal(otra.status, 201);
+
+    for (const id of [res.body.id, otra.body.id]) {
+      assert.equal((await api.request('POST', avicola(`/sales/${id}/cancel`), { token: admin })).status, 200);
+    }
+    assert.equal((await getProduct(POLLO)).stock, before.stock, 'anular repone lo descontado');
   });
 
   test('sin control de stock se vende cualquier cantidad y el stock no cambia', async () => {

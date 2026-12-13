@@ -53,8 +53,8 @@ router.get('/', (req, res) => {
   const inventory = db
     .prepare(
       `SELECT COUNT(*) AS products,
-         ROUND(COALESCE(SUM(CASE WHEN track_stock = 1 THEN stock * cost END), 0), 2) AS cost_value,
-         ROUND(COALESCE(SUM(CASE WHEN track_stock = 1 THEN stock * price END), 0), 2) AS retail_value
+         ROUND(COALESCE(SUM(CASE WHEN track_stock = 1 THEN MAX(stock, 0) * cost END), 0), 2) AS cost_value,
+         ROUND(COALESCE(SUM(CASE WHEN track_stock = 1 THEN MAX(stock, 0) * price END), 0), 2) AS retail_value
        FROM products WHERE negocio_id = ? AND module = ? AND active = 1`
     )
     .get(neg, module);

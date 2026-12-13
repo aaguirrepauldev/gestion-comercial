@@ -405,4 +405,10 @@ export const migrations = [
     name: 'usuarios: permiso para cambiar el medio de pago',
     up: (db) => db.exec('ALTER TABLE users ADD COLUMN puede_cambiar_pago INTEGER NOT NULL DEFAULT 0'),
   },
+  {
+    // Se saca el switch "Controlar stock" del rubro: las ventas descuentan siempre el stock de los productos
+    // que lo controlan, aunque quede en negativo. Sigue la opción por producto (track_stock).
+    name: 'ajustes por rubro: sin switch de controlar stock',
+    up: (db) => db.exec('DROP TABLE IF EXISTS module_settings'),
+  },
 ];

@@ -2,8 +2,8 @@ import { after, before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { startServer } from './helpers.js';
 
-// Control de stock del rubro y de cada producto. Con control, la venta descuenta aunque el stock quede en
-// negativo; sin control (p. ej. pollo y supremas en la avícola) no se toca el stock.
+// Control de stock de cada producto. Con control, la venta descuenta aunque el stock quede en negativo;
+// sin control (p. ej. pollo y supremas en la avícola) no se toca el stock.
 const POLLO = 11; // avícola, kg, stock 85.5, mínimo 20
 
 let api, admin, vendedor;
@@ -23,34 +23,7 @@ before(async () => {
   await api.request('POST', avicola('/cash/open'), { token: vendedor, body: { opening_amount: 0 } });
 });
 
-describe('control de stock del rubro (switch de Ventas)', () => {
-  test('por defecto está apagado: se vende más que el stock y no se descuenta', async () => {
-    const settings = await api.request('GET', avicola('/settings'), { token: vendedor });
-    assert.deepEqual(settings.body, { control_stock: 0 });
-    const before = await getProduct(POLLO);
-    const res = await sell(100);
-    assert.equal(res.status, 201);
-    assert.equal((await getProduct(POLLO)).stock, before.stock);
-    const dash = await api.request('GET', avicola('/dashboard'), { token: admin });
-    assert.deepEqual(dash.body.lowStock, []);
-  });
-
-  test('solo un admin lo cambia', async () => {
-    const res = await api.request('PUT', avicola('/settings'), { token: vendedor, body: { control_stock: true } });
-    assert.equal(res.status, 403);
-  });
-
-  test('una venta sin control no repone stock al anularse aunque después se active', async () => {
-    const before = await getProduct(POLLO);
-    const sale = await sell(1);
-    await api.request('PUT', avicola('/settings'), { token: admin, body: { control_stock: true } });
-    const cancel = await api.request('POST', avicola(`/sales/${sale.body.id}/cancel`), { token: admin });
-    assert.equal(cancel.status, 200);
-    assert.equal((await getProduct(POLLO)).stock, before.stock);
-  });
-});
-
-describe('producto sin control de stock (con el rubro controlando)', () => {
+describe('control de stock por producto', () => {
   after(() => api.close());
 
   test('por defecto un producto controla stock: se vende aunque no alcance y queda en negativo', async () => {

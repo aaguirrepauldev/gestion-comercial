@@ -4,7 +4,6 @@ import { requireAdmin } from '../auth.js';
 import { PAYMENT_METHODS } from '../config.js';
 import { HttpError, normalizeQty, round2, round3, toNumber } from '../util.js';
 import { getOpenSession } from './cash.js';
-import { getModuleSettings } from '../settings.js';
 import { cuentaLabel, getCuenta, hasActiveCuentas } from './cuentas.js';
 import { clienteLabel, getCliente } from './clientes.js';
 
@@ -101,9 +100,6 @@ router.post('/', (req, res) => {
   const session = getOpenSession(req.negocioId, module);
   if (!session) throw new HttpError(409, 'La caja está cerrada. Abrí la caja antes de vender.');
 
-  // Con el control de stock del rubro apagado, ningún producto descuenta existencias. Con el control
-  // prendido se descuenta siempre: si no alcanza, el stock queda en negativo y la venta sale igual.
-  const controlStock = Boolean(getModuleSettings(req.negocioId, module).control_stock);
 
   const saleId = tx(() => {
     // Agrupa líneas repetidas del mismo producto
@@ -128,7 +124,9 @@ router.post('/', (req, res) => {
       }
       qty = round3(qty);
       subtotal = round2(subtotal);
-      const tracked = controlStock && Boolean(product.track_stock);
+      // Los productos que controlan stock lo descuentan siempre: si no alcanza, queda en negativo y la
+      // venta sale igual. Los que no controlan stock (p. ej. el pollo en la avícola) no lo tocan.
+      const tracked = Boolean(product.track_stock);
       lines.push({ product, qty, tracked, subtotal });
     }
     const total = round2(lines.reduce((acc, l) => acc + l.subtotal, 0));

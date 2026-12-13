@@ -1,7 +1,6 @@
 import { Router } from 'express';
 import { db } from '../db.js';
 import { getOpenSession, sessionSummary } from './cash.js';
-import { getModuleSettings } from '../settings.js';
 import { addDays, todayLocal } from '../time.js';
 
 const router = Router({ mergeParams: true });
@@ -42,8 +41,7 @@ router.get('/', (req, res) => {
     )
     .all(neg, module);
 
-  const controlStock = Boolean(getModuleSettings(neg, module).control_stock);
-  const lowStock = !controlStock ? [] : db
+  const lowStock = db
     .prepare(
       `SELECT id, name, unit, stock, min_stock FROM products
        WHERE negocio_id = ? AND module = ? AND active = 1 AND track_stock = 1 AND stock <= min_stock ORDER BY stock / NULLIF(min_stock, 0)`
@@ -67,7 +65,6 @@ router.get('/', (req, res) => {
     last7Days,
     topProducts,
     lowStock,
-    controlStock,
     inventory,
     cash: open ? sessionSummary(open.id) : null,
   });

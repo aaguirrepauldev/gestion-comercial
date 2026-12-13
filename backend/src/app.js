@@ -12,7 +12,6 @@ import productRoutes from './routes/products.js';
 import salesRoutes from './routes/sales.js';
 import salesHistoricoRoutes from './routes/salesHistorico.js';
 import cashRoutes from './routes/cash.js';
-import settingsRoutes from './routes/settings.js';
 import cuentasRoutes from './routes/cuentas.js';
 import clientesRoutes from './routes/clientes.js';
 import clientesAnaliticasRoutes from './routes/clientesAnaliticas.js';
@@ -50,7 +49,6 @@ moduleRouter.use('/dashboard', dashboardRoutes);
 moduleRouter.use('/products', productRoutes);
 moduleRouter.use('/sales', salesHistoricoRoutes, salesRoutes);
 moduleRouter.use('/cash', cashRoutes);
-moduleRouter.use('/settings', settingsRoutes);
 // Las analíticas van antes para que /clientes/analiticas no se tome como el id de un cliente.
 moduleRouter.use('/clientes', clientesAnaliticasRoutes, clientesRoutes);
 app.use('/api/modules/:module', moduleRouter);

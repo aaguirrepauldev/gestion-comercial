@@ -58,26 +58,55 @@ router.get('/', (req, res) => {
   res.json(db.prepare(`${sql} ORDER BY name`).all(...args).map((p) => forRole(req.user, p)));
 });
 
+const FECHA = /^\d{4}-\d{2}-\d{2}$/;
+function fecha(value, label) {
+  if (value === undefined || value === '') return null;
+  const s = String(value);
+  if (!FECHA.test(s) || Number.isNaN(Date.parse(`${s}T00:00:00Z`)) || new Date(`${s}T00:00:00Z`).toISOString().slice(0, 10) !== s) {
+    throw new HttpError(400, `${label}: fecha inválida (AAAA-MM-DD)`);
+  }
+  return s;
+}
+
+// Movimientos de stock del rubro, del más reciente al más viejo. Filtros opcionales: product_id y
+// rango de fechas (desde/hasta, inclusive). Con ?page=N devuelve una página { items, total, page, page_size };
+// sin page devuelve la lista (hasta ?limit) como antes.
 router.get('/movements', (req, res) => {
-  const limit = Math.min(Number(req.query.limit) || 50, 500);
   const args = [req.negocioId, req.params.module];
   let filter = '';
   if (req.query.product_id) {
-    filter = ' AND m.product_id = ?';
+    filter += ' AND m.product_id = ?';
     args.push(Number(req.query.product_id));
   }
-  res.json(
-    db
-      .prepare(
-        `SELECT m.*, p.name AS product_name, p.unit, u.name AS user_name
-         FROM stock_movements m
+  const desde = fecha(req.query.desde, 'desde');
+  const hasta = fecha(req.query.hasta, 'hasta');
+  if (desde && hasta && desde > hasta) throw new HttpError(400, '"desde" no puede ser posterior a "hasta"');
+  if (desde) {
+    filter += ' AND date(m.created_at) >= ?';
+    args.push(desde);
+  }
+  if (hasta) {
+    filter += ' AND date(m.created_at) <= ?';
+    args.push(hasta);
+  }
+
+  const from = `FROM stock_movements m
          JOIN products p ON p.id = m.product_id
          JOIN users u ON u.id = m.user_id
-         WHERE p.negocio_id = ? AND p.module = ?${filter}
-         ORDER BY m.id DESC LIMIT ${limit}`
-      )
-      .all(...args)
-  );
+         WHERE p.negocio_id = ? AND p.module = ?${filter}`;
+  const select = `SELECT m.*, p.name AS product_name, p.unit, u.name AS user_name ${from} ORDER BY m.id DESC`;
+
+  if (req.query.page === undefined) {
+    const limit = Math.min(Number(req.query.limit) || 50, 500);
+    return res.json(db.prepare(`${select} LIMIT ${limit}`).all(...args));
+  }
+
+  const pageSize = Math.min(Math.max(Math.trunc(Number(req.query.page_size)) || 10, 1), 100);
+  const total = db.prepare(`SELECT COUNT(*) AS n ${from}`).get(...args).n;
+  const pages = Math.max(1, Math.ceil(total / pageSize));
+  const page = Math.min(Math.max(Math.trunc(Number(req.query.page)) || 1, 1), pages);
+  const items = db.prepare(`${select} LIMIT ? OFFSET ?`).all(...args, pageSize, (page - 1) * pageSize);
+  res.json({ items, total, page, pages, page_size: pageSize });
 });
 
 router.post('/', requireAdmin, (req, res) => {

@@ -19,6 +19,7 @@ import dashboardRoutes from './routes/dashboard.js';
 import backupRoutes from './routes/backup.js';
 import suscripcionRoutes from './routes/suscripcion.js';
 import plataformaRoutes from './routes/plataforma.js';
+import presupuestosRoutes from './routes/presupuestos.js';
 
 // La app Express sin arrancar el servidor, para poder usarla también en los tests.
 const app = express();
@@ -51,6 +52,7 @@ moduleRouter.use('/sales', salesHistoricoRoutes, salesRoutes);
 moduleRouter.use('/cash', cashRoutes);
 // Las analíticas van antes para que /clientes/analiticas no se tome como el id de un cliente.
 moduleRouter.use('/clientes', clientesAnaliticasRoutes, clientesRoutes);
+moduleRouter.use('/presupuestos', presupuestosRoutes);
 app.use('/api/modules/:module', moduleRouter);
 
 app.use('/api', (_req, _res, next) => next(new HttpError(404, 'Ruta no encontrada')));

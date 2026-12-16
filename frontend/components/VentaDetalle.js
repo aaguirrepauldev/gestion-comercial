@@ -25,6 +25,12 @@ export default function VentaDetalle({ sale, conFecha = false, children }) {
           <dt>Vendedor</dt>
           <dd>{sale.user_name}</dd>
         </div>
+        {sale.presupuesto && (
+          <div>
+            <dt>Presupuesto</dt>
+            <dd>#{sale.presupuesto.numero}</dd>
+          </div>
+        )}
         {sale.cliente_nombre && (
           <div className="venta-meta-cliente">
             <dt>Cliente</dt>

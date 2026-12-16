@@ -6,8 +6,9 @@ import ClienteForm from '@/components/ClienteForm';
 // Sin acentos ni mayúsculas, para que "perez" encuentre a Pérez.
 const plain = (s) => String(s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 
-// Cliente (opcional) del ticket en Ventas: se busca entre los clientes activos o se da de alta uno nuevo.
-export default function ClientePicker({ clientes, value, onChange, onCreated, disabled }) {
+// Cliente del ticket en Ventas (opcional) o de un presupuesto (obligatorio): se busca entre los clientes activos
+// o se da de alta uno nuevo.
+export default function ClientePicker({ clientes, value, onChange, onCreated, disabled, required = false }) {
   const [search, setSearch] = useState('');
   const [open, setOpen] = useState(false);
   const [creating, setCreating] = useState(false);
@@ -50,7 +51,7 @@ export default function ClientePicker({ clientes, value, onChange, onCreated, di
 
   return (
     <div className="cliente-picker">
-      <span className="small muted">Cliente (opcional)</span>
+      <span className="small muted">{required ? 'Cliente' : 'Cliente (opcional)'}</span>
       <div className="cliente-buscar">
         <input
           placeholder="Buscar cliente…"

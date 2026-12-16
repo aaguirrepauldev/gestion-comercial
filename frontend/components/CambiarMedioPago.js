@@ -5,7 +5,7 @@ import { moduleApi } from '@/lib/api';
 import { PAYMENT_METHODS } from '@/lib/constants';
 import { dateTime, paymentLabel } from '@/lib/format';
 
-// Corrige el medio de pago de una venta ya registrada (solo admin; el backend lo valida igual).
+// Corrige el medio de pago de una venta ya registrada (admin, o vendedor con permiso; el backend lo valida igual).
 // `cuentas` son las cuentas activas para transferencias del negocio.
 // El botón que lo abre está en la fila de acciones del detalle; este es el formulario.
 export default function CambiarMedioPago({ module, sale, cuentas, onChanged, onCancel }) {
@@ -13,6 +13,10 @@ export default function CambiarMedioPago({ module, sale, cuentas, onChanged, onC
   const [cuentaId, setCuentaId] = useState(sale.cuenta_id ? String(sale.cuenta_id) : '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
+
+  // Una caja cerrada ya se contó: el servidor no deja mover la venta hacia o desde efectivo.
+  const cajaCerrada = sale.session_status === 'cerrada';
+  const efectivoBloqueado = cajaCerrada && sale.payment_method === 'efectivo';
 
   const pideCuenta = payment === 'transferencia' && cuentas.length > 0;
   const unicaCuenta = cuentas.length === 1 ? String(cuentas[0].id) : '';
@@ -37,6 +41,23 @@ export default function CambiarMedioPago({ module, sale, cuentas, onChanged, onC
     }
   }
 
+  if (efectivoBloqueado) {
+    return (
+      <div className="medio-pago-edit">
+        <h3>Cambiar medio de pago</h3>
+        <p className="muted small">
+          Esta venta se cobró en efectivo y su caja ya se cerró. No se puede cambiar el medio de pago porque
+          modificaría un arqueo que ya se hizo.
+        </p>
+        <div className="row-actions">
+          <button className="btn ghost" onClick={onCancel}>
+            Cerrar
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="medio-pago-edit">
       <h3>Cambiar medio de pago</h3>
@@ -45,12 +66,16 @@ export default function CambiarMedioPago({ module, sale, cuentas, onChanged, onC
           <button
             key={key}
             className={`btn ${payment === key ? 'primary' : 'outline'} small`}
+            disabled={cajaCerrada && key === 'efectivo'}
             onClick={() => setPayment(key)}
           >
             {label}
           </button>
         ))}
       </div>
+      {cajaCerrada && (
+        <p className="muted small">La caja de esta venta ya se cerró: no se puede pasar a efectivo porque cambiaría el arqueo.</p>
+      )}
       {pideCuenta && (
         <label className="cuenta-select">
           Cuenta que recibió la transferencia

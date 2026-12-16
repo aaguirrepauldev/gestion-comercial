@@ -13,9 +13,10 @@ const router = Router({ mergeParams: true });
 function getSale(req, id) {
   const sale = db
     .prepare(
-      `SELECT s.*, u.name AS user_name, uc.name AS cancelled_by_name
+      `SELECT s.*, u.name AS user_name, uc.name AS cancelled_by_name, cs.status AS session_status
        FROM sales s JOIN users u ON u.id = s.user_id
        LEFT JOIN users uc ON uc.id = s.cancelled_by
+       LEFT JOIN cash_sessions cs ON cs.id = s.session_id
        WHERE s.id = ? AND s.negocio_id = ? AND s.module = ?`
     )
     .get(Number(id), req.negocioId, req.params.module);

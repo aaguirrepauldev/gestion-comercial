@@ -10,7 +10,11 @@ export default function VentaDetalle({ sale, conFecha = false, children }) {
   return (
     <div className="venta-detalle">
       <div className="venta-pago">
-        <span className="badge pago">{PAYMENT_METHODS[sale.payment_method] ?? sale.payment_method}</span>
+        {sale.pago_estado === 'pendiente' ? (
+          <span className="badge warn">Pendiente de pago</span>
+        ) : (
+          <span className="badge pago">{PAYMENT_METHODS[sale.payment_method] ?? sale.payment_method}</span>
+        )}
         {sale.cuenta_nombre && <span className="venta-cuenta">{sale.cuenta_nombre}</span>}
         {sale.status === 'anulada' && (
           <span className="badge danger">Anulada por {sale.cancelled_by_name}</span>
@@ -29,6 +33,15 @@ export default function VentaDetalle({ sale, conFecha = false, children }) {
           <div>
             <dt>Presupuesto</dt>
             <dd>#{sale.presupuesto.numero}</dd>
+          </div>
+        )}
+        {sale.pagada_at && (
+          <div>
+            <dt>Cobrada</dt>
+            <dd>
+              {dateTime(sale.pagada_at)} · {sale.pagada_por_name}
+              {sale.pago_session_numero && <span className="muted"> · Caja #{sale.pago_session_numero}</span>}
+            </dd>
           </div>
         )}
         {sale.cliente_nombre && (

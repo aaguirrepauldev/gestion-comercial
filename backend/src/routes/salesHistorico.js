@@ -6,7 +6,8 @@ import { HttpError, round2 } from '../util.js';
 import { addDays, addMonths, daysBetween, todayLocal } from '../time.js';
 
 // Histórico de ventas del rubro agrupado por día, semana (lunes a domingo) o mes, con totales y
-// desglose por medio de pago. Solo para administradores.
+// desglose por medio de pago. Solo para administradores. Cada venta cuenta en el día en que se hizo; las que
+// siguen sin cobrarse van en la columna "pendiente" (suman al total vendido).
 // Las fechas de las ventas ya se guardan en la hora del negocio (TIME_ZONE), así que agrupar por
 // created_at da el día correcto sin conversiones.
 
@@ -46,7 +47,7 @@ const vacio = () => ({
   ventas: 0,
   total: 0,
   ticket_promedio: 0,
-  medios: Object.fromEntries(PAYMENT_METHODS.map((m) => [m, { ventas: 0, total: 0 }])),
+  medios: Object.fromEntries([...PAYMENT_METHODS, 'pendiente'].map((m) => [m, { ventas: 0, total: 0 }])),
   anuladas: { ventas: 0, total: 0 },
 });
 
@@ -58,7 +59,7 @@ function sumar(acc, r) {
   }
   acc.ventas += r.ventas;
   acc.total = round2(acc.total + r.total);
-  const medio = (acc.medios[r.payment_method] ??= { ventas: 0, total: 0 });
+  const medio = (acc.medios[r.pago_estado === 'pendiente' ? 'pendiente' : r.payment_method] ??= { ventas: 0, total: 0 });
   medio.ventas += r.ventas;
   medio.total = round2(medio.total + r.total);
 }
@@ -87,10 +88,10 @@ router.get('/historico', requireAdmin, (req, res) => {
 
   const rows = db
     .prepare(
-      `SELECT ${g.sql} AS periodo, s.status, s.payment_method, COUNT(*) AS ventas, ROUND(SUM(s.total), 2) AS total
+      `SELECT ${g.sql} AS periodo, s.status, s.pago_estado, s.payment_method, COUNT(*) AS ventas, ROUND(SUM(s.total), 2) AS total
        FROM sales s
        WHERE s.negocio_id = ? AND s.module = ? AND date(s.created_at) BETWEEN ? AND ?
-       GROUP BY periodo, s.status, s.payment_method`
+       GROUP BY periodo, s.status, s.pago_estado, s.payment_method`
     )
     .all(req.negocioId, req.params.module, desde, hasta);
 

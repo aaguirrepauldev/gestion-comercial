@@ -20,7 +20,9 @@ export const shortDay = (day) =>
 export const day = (s) => (s ? s.slice(0, 10).split('-').reverse().join('/') : '—');
 
 // Medio de pago de una venta, con la cuenta que recibió la transferencia si se indicó.
+// Una venta pendiente de pago todavía no tiene medio.
 export function paymentLabel(sale) {
+  if (sale.pago_estado === 'pendiente') return 'Pendiente de pago';
   const label = PAYMENT_METHODS[sale.payment_method] ?? sale.payment_method;
   return sale.cuenta_nombre ? `${label} · ${sale.cuenta_nombre}` : label;
 }

@@ -8,14 +8,15 @@ import { dateTime, paymentLabel } from '@/lib/format';
 // Corrige el medio de pago de una venta ya registrada (admin, o vendedor con permiso; el backend lo valida igual).
 // `cuentas` son las cuentas activas para transferencias del negocio.
 // El botón que lo abre está en la fila de acciones del detalle; este es el formulario.
-export default function CambiarMedioPago({ module, sale, cuentas, onChanged, onCancel }) {
-  const [payment, setPayment] = useState(sale.payment_method);
+// Con `cobrar` registra el pago de una venta pendiente: la plata entra en la caja abierta de hoy.
+export default function CambiarMedioPago({ module, sale, cuentas, onChanged, onCancel, cobrar = false }) {
+  const [payment, setPayment] = useState(cobrar ? 'efectivo' : sale.payment_method);
   const [cuentaId, setCuentaId] = useState(sale.cuenta_id ? String(sale.cuenta_id) : '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
 
   // Una caja cerrada ya se contó: el servidor no deja mover la venta hacia o desde efectivo.
-  const cajaCerrada = sale.session_status === 'cerrada';
+  const cajaCerrada = !cobrar && sale.pago_session_status === 'cerrada';
   const efectivoBloqueado = cajaCerrada && sale.payment_method === 'efectivo';
 
   const pideCuenta = payment === 'transferencia' && cuentas.length > 0;
@@ -23,14 +24,15 @@ export default function CambiarMedioPago({ module, sale, cuentas, onChanged, onC
   const cuentaElegida = pideCuenta ? cuentaId || unicaCuenta : '';
   const faltaCuenta = pideCuenta && !cuentaElegida;
   const sinCambios =
+    !cobrar &&
     payment === sale.payment_method && (cuentaElegida || null) === (sale.cuenta_id ? String(sale.cuenta_id) : null);
 
   async function save() {
     setBusy(true);
     setError(null);
     try {
-      const updated = await moduleApi(module, `/sales/${sale.id}/payment`, {
-        method: 'PUT',
+      const updated = await moduleApi(module, `/sales/${sale.id}/${cobrar ? 'pago' : 'payment'}`, {
+        method: cobrar ? 'POST' : 'PUT',
         body: { payment_method: payment, ...(cuentaElegida && { cuenta_id: Number(cuentaElegida) }) },
       });
       onChanged(updated);
@@ -60,7 +62,8 @@ export default function CambiarMedioPago({ module, sale, cuentas, onChanged, onC
 
   return (
     <div className="medio-pago-edit">
-      <h3>Cambiar medio de pago</h3>
+      <h3>{cobrar ? 'Registrar pago' : 'Cambiar medio de pago'}</h3>
+      {cobrar && <p className="muted small">El pago entra en la caja abierta de hoy.</p>}
       <div className="payment-methods">
         {Object.entries(PAYMENT_METHODS).map(([key, label]) => (
           <button
@@ -97,7 +100,7 @@ export default function CambiarMedioPago({ module, sale, cuentas, onChanged, onC
       )}
       <div className="row-actions">
         <button className="btn primary" disabled={busy || faltaCuenta || sinCambios} onClick={save}>
-          {busy ? 'Guardando…' : 'Guardar'}
+          {busy ? 'Guardando…' : cobrar ? 'Registrar pago' : 'Guardar'}
         </button>
         <button className="btn ghost" disabled={busy} onClick={onCancel}>
           Cancelar

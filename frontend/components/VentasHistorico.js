@@ -18,7 +18,9 @@ const AGRUPACIONES = [
   ['semana', 'Por semana'],
   ['mes', 'Por mes'],
 ];
-const MEDIOS = Object.keys(PAYMENT_METHODS);
+// Las ventas que siguen sin cobrarse van en su propia columna (suman al total vendido del día de la venta).
+const MEDIOS_LABEL = { ...PAYMENT_METHODS, pendiente: 'Pendiente' };
+const MEDIOS = Object.keys(MEDIOS_LABEL);
 const POR_PAGINA = 15;
 
 const mesLabel = (d) => {
@@ -33,7 +35,7 @@ function periodoLabel(agrupar, p) {
 }
 
 function descargarCsv(data) {
-  const header = ['Desde', 'Hasta', 'Ventas', ...MEDIOS.map((m) => PAYMENT_METHODS[m]), 'Total', 'Ticket promedio', 'Anuladas', 'Importe anulado'];
+  const header = ['Desde', 'Hasta', 'Ventas', ...MEDIOS.map((m) => MEDIOS_LABEL[m]), 'Total', 'Ticket promedio', 'Anuladas', 'Importe anulado'];
   const fila = (p, desde, hasta) => [
     desde, hasta, p.ventas, ...MEDIOS.map((m) => p.medios[m]?.total ?? 0), p.total, p.ticket_promedio, p.anuladas.ventas, p.anuladas.total,
   ];
@@ -56,6 +58,7 @@ export default function VentasHistorico({ module }) {
   const [venta, setVenta] = useState(null); // detalle de una venta del día abierto
   const [pagina, setPagina] = useState(0);
   const [editandoPago, setEditandoPago] = useState(false);
+  const [cobrando, setCobrando] = useState(false); // registrar el pago de una venta pendiente
   const cuentas = useLoad(() => api('/cuentas'), []);
 
   const query = new URLSearchParams({ agrupar, ...(rango.desde && { desde: rango.desde }), ...(rango.hasta && { hasta: rango.hasta }) });
@@ -197,7 +200,7 @@ export default function VentasHistorico({ module }) {
                     <th>{agrupar === 'dia' ? 'Día' : agrupar === 'semana' ? 'Semana' : 'Mes'}</th>
                     <th className="num">Ventas</th>
                     {MEDIOS.map((m) => (
-                      <th key={m} className="num">{PAYMENT_METHODS[m]}</th>
+                      <th key={m} className="num">{MEDIOS_LABEL[m]}</th>
                     ))}
                     <th className="num">Total</th>
                     <th className="bar-col" aria-hidden="true" />
@@ -279,6 +282,7 @@ export default function VentasHistorico({ module }) {
               sales={ventasDia.data}
               onSelect={async (s) => {
                 setEditandoPago(false);
+                setCobrando(false);
                 setVenta(await moduleApi(module, `/sales/${s.id}`));
               }}
             />
@@ -293,19 +297,43 @@ export default function VentasHistorico({ module }) {
           title={`Venta #${venta.numero}`}
           onClose={() => {
             setEditandoPago(false);
+            setCobrando(false);
             setVenta(null);
           }}
         >
           <VentaDetalle sale={venta} conFecha>
-            {venta.status === 'completada' && (
+            {venta.status === 'completada' && venta.pago_estado === 'pagada' && (
               <div className="row-actions venta-acciones">
                 <button className="btn outline" disabled={editandoPago} onClick={() => setEditandoPago(true)}>
                   Cambiar medio de pago
                 </button>
               </div>
             )}
+            {venta.status === 'completada' && venta.pago_estado === 'pendiente' && (
+              <div className="row-actions venta-acciones">
+                <button className="btn primary" disabled={cobrando} onClick={() => setCobrando(true)}>
+                  Registrar pago
+                </button>
+              </div>
+            )}
           </VentaDetalle>
-          {editandoPago && venta.status === 'completada' && (
+          {cobrando && venta.status === 'completada' && venta.pago_estado === 'pendiente' && (
+            <CambiarMedioPago
+              key={`cobrar-${venta.id}`}
+              cobrar
+              module={module}
+              sale={venta}
+              cuentas={cuentas.data ?? []}
+              onCancel={() => setCobrando(false)}
+              onChanged={(updated) => {
+                setCobrando(false);
+                setVenta(updated);
+                ventasDia.reload();
+                reload();
+              }}
+            />
+          )}
+          {editandoPago && venta.status === 'completada' && venta.pago_estado === 'pagada' && (
             <CambiarMedioPago
               key={venta.id}
               module={module}

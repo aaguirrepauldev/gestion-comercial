@@ -10,7 +10,9 @@ export function getOpenSession(negocioId, module) {
     .get(negocioId, module);
 }
 
-// Resumen de una caja: ventas por medio de pago, movimientos manuales y efectivo esperado.
+// Resumen de una caja: lo cobrado por medio de pago, movimientos manuales y efectivo esperado.
+// Lo cobrado se cuenta en la caja en la que entró la plata (pago_session_id): incluye los cobros de ventas
+// pendientes de otras cajas, y no incluye las ventas de esta caja que quedaron pendientes de pago.
 export function sessionSummary(id) {
   const session = db
     .prepare(
@@ -26,7 +28,7 @@ export function sessionSummary(id) {
   const salesByMethod = db
     .prepare(
       `SELECT payment_method, COUNT(*) AS count, ROUND(SUM(total), 2) AS total
-       FROM sales WHERE session_id = ? AND status = 'completada'
+       FROM sales WHERE pago_session_id = ? AND status = 'completada' AND pago_estado = 'pagada'
        GROUP BY payment_method ORDER BY total DESC`
     )
     .all(id);
@@ -35,12 +37,27 @@ export function sessionSummary(id) {
     .prepare(
       `SELECT cuenta_id, COALESCE(cuenta_nombre, 'Sin cuenta indicada') AS cuenta_nombre,
          COUNT(*) AS count, ROUND(SUM(total), 2) AS total
-       FROM sales WHERE session_id = ? AND status = 'completada' AND payment_method = 'transferencia'
+       FROM sales WHERE pago_session_id = ? AND status = 'completada' AND pago_estado = 'pagada'
+         AND payment_method = 'transferencia'
        GROUP BY cuenta_id, cuenta_nombre ORDER BY total DESC`
     )
     .all(id);
   const { cancelled } = db
     .prepare("SELECT COUNT(*) AS cancelled FROM sales WHERE session_id = ? AND status = 'anulada'")
+    .get(id);
+  // Cobros de ventas que se registraron pendientes en otra caja (ya están sumados en salesByMethod).
+  const cobrosAnteriores = db
+    .prepare(
+      `SELECT COUNT(*) AS count, ROUND(COALESCE(SUM(total), 0), 2) AS total FROM sales
+       WHERE pago_session_id = ?1 AND session_id <> ?1 AND status = 'completada' AND pago_estado = 'pagada'`
+    )
+    .get(id);
+  // Ventas de esta caja que siguen sin cobrarse (no suman). Las que se cobraron después ya no aparecen acá.
+  const pendientes = db
+    .prepare(
+      `SELECT COUNT(*) AS count, ROUND(COALESCE(SUM(total), 0), 2) AS total FROM sales
+       WHERE session_id = ? AND status = 'completada' AND pago_estado = 'pendiente'`
+    )
     .get(id);
   const movements = db
     .prepare(
@@ -61,6 +78,8 @@ export function sessionSummary(id) {
     sales_total: sum(salesByMethod, (s) => s.total),
     sales_count: salesByMethod.reduce((acc, s) => acc + s.count, 0),
     cancelled_count: cancelled,
+    cobros_anteriores: cobrosAnteriores,
+    pendientes,
     cash_sales: cashSales,
     ingresos,
     egresos,
@@ -83,7 +102,7 @@ router.get('/history', (req, res) => {
       .prepare(
         `SELECT cs.*, uo.name AS opened_by_name, uc.name AS closed_by_name,
            (SELECT ROUND(COALESCE(SUM(total), 0), 2) FROM sales s
-            WHERE s.session_id = cs.id AND s.status = 'completada') AS sales_total
+            WHERE s.pago_session_id = cs.id AND s.status = 'completada' AND s.pago_estado = 'pagada') AS sales_total
          FROM cash_sessions cs
          JOIN users uo ON uo.id = cs.opened_by
          LEFT JOIN users uc ON uc.id = cs.closed_by

@@ -60,10 +60,14 @@ export default function Receipt({ module, sale, onDone }) {
         <span>TOTAL</span>
         <span>{money(sale.total)}</span>
       </div>
-      <div className="receipt-row">
-        <span>Pago</span>
-        <span>{PAYMENT_METHODS[sale.payment_method]}</span>
-      </div>
+      {sale.pago_estado === 'pendiente' ? (
+        <div className="receipt-center receipt-total">*** PENDIENTE DE PAGO ***</div>
+      ) : (
+        <div className="receipt-row">
+          <span>Pago</span>
+          <span>{PAYMENT_METHODS[sale.payment_method]}</span>
+        </div>
+      )}
       {sale.cuenta_nombre && <div>Cuenta: {sale.cuenta_nombre}</div>}
       {sale.status === 'anulada' && <div className="receipt-center receipt-total">*** VENTA ANULADA ***</div>}
       <hr />

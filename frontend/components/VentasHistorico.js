@@ -1,13 +1,14 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { moduleApi } from '@/lib/api';
+import { api, moduleApi } from '@/lib/api';
 import { useLoad } from '@/lib/useLoad';
 import { PAYMENT_METHODS } from '@/lib/constants';
 import { day, money, shortDay } from '@/lib/format';
 import Modal from '@/components/Modal';
 import SalesTable from '@/components/SalesTable';
 import VentaDetalle from '@/components/VentaDetalle';
+import CambiarMedioPago from '@/components/CambiarMedioPago';
 
 // Histórico de ventas del rubro (solo administradores; se muestra en Inicio): por día, semana o mes,
 // con totales y desglose por medio de pago. Las anuladas no suman; se muestran aparte.
@@ -54,9 +55,11 @@ export default function VentasHistorico({ module }) {
   const [diaAbierto, setDiaAbierto] = useState(null);
   const [venta, setVenta] = useState(null); // detalle de una venta del día abierto
   const [pagina, setPagina] = useState(0);
+  const [editandoPago, setEditandoPago] = useState(false);
+  const cuentas = useLoad(() => api('/cuentas'), []);
 
   const query = new URLSearchParams({ agrupar, ...(rango.desde && { desde: rango.desde }), ...(rango.hasta && { hasta: rango.hasta }) });
-  const { data, error, loading } = useLoad(() => moduleApi(module, `/sales/historico?${query}`), [module, query.toString()]);
+  const { data, error, loading, reload } = useLoad(() => moduleApi(module, `/sales/historico?${query}`), [module, query.toString()]);
   const ventasDia = useLoad(
     () => (diaAbierto ? moduleApi(module, `/sales?date=${diaAbierto}`) : Promise.resolve(null)),
     [module, diaAbierto],
@@ -274,16 +277,49 @@ export default function VentasHistorico({ module }) {
           ) : (
             <SalesTable
               sales={ventasDia.data}
-              onSelect={async (s) => setVenta(await moduleApi(module, `/sales/${s.id}`))}
+              onSelect={async (s) => {
+                setEditandoPago(false);
+                setVenta(await moduleApi(module, `/sales/${s.id}`));
+              }}
             />
           )}
         </Modal>
       )}
 
       {venta && (
-        // Solo consulta: anular o cambiar el medio de pago se hace desde Ventas.
-        <Modal title={`Venta #${venta.numero}`} onClose={() => setVenta(null)}>
-          <VentaDetalle sale={venta} conFecha />
+        // El histórico es solo de administradores, que pueden corregir el medio de pago de cualquier venta.
+        // Anular se sigue haciendo desde Ventas.
+        <Modal
+          title={`Venta #${venta.numero}`}
+          onClose={() => {
+            setEditandoPago(false);
+            setVenta(null);
+          }}
+        >
+          <VentaDetalle sale={venta} conFecha>
+            {venta.status === 'completada' && (
+              <div className="row-actions venta-acciones">
+                <button className="btn outline" disabled={editandoPago} onClick={() => setEditandoPago(true)}>
+                  Cambiar medio de pago
+                </button>
+              </div>
+            )}
+          </VentaDetalle>
+          {editandoPago && venta.status === 'completada' && (
+            <CambiarMedioPago
+              key={venta.id}
+              module={module}
+              sale={venta}
+              cuentas={cuentas.data ?? []}
+              onCancel={() => setEditandoPago(false)}
+              onChanged={(updated) => {
+                setEditandoPago(false);
+                setVenta(updated);
+                ventasDia.reload();
+                reload();
+              }}
+            />
+          )}
         </Modal>
       )}
     </>

@@ -94,6 +94,7 @@ describe('cambiar el medio de pago de una venta', () => {
   test('con la caja cerrada no se puede mover plata desde o hacia efectivo, pero sí entre los otros medios', async () => {
     const efectivo = (await sell()).body;
     const tarjeta = (await sell({ payment_method: 'debito' })).body;
+    assert.equal(tarjeta.session_status, 'abierta');
     const { expected_cash } = await caja();
     await api.request('POST', libreria('/cash/close'), { token: vendedor, body: { counted_cash: expected_cash } });
 
@@ -102,6 +103,8 @@ describe('cambiar el medio de pago de una venta', () => {
     const res = await changePayment(tarjeta.id, { payment_method: 'credito' });
     assert.equal(res.status, 200);
     assert.equal(res.body.payment_method, 'credito');
+    // El detalle avisa que la caja está cerrada, para que la pantalla bloquee el efectivo antes de guardar.
+    assert.equal(res.body.session_status, 'cerrada');
   });
 });
 

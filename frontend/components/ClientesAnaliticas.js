@@ -33,7 +33,7 @@ const ORDENES = {
   nombre: { label: 'Nombre', fn: (a, b) => a.nombre.localeCompare(b.nombre, 'es') },
 };
 
-const medio = (m) => PAYMENT_METHODS[m] ?? m;
+const medio = (m) => PAYMENT_METHODS[m] ?? m ?? 'Pendiente de pago';
 const cadaCuanto = (d) =>
   d === null || d === undefined ? '—' : d < 1 ? 'Varias veces por día' : `Cada ${num(d)} días`;
 const hace = (d) => (d === 0 ? 'Hoy' : d === 1 ? 'Ayer' : `Hace ${d} días`);

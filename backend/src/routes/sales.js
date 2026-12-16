@@ -13,10 +13,13 @@ const router = Router({ mergeParams: true });
 function getSale(req, id) {
   const sale = db
     .prepare(
-      `SELECT s.*, u.name AS user_name, uc.name AS cancelled_by_name, cs.status AS session_status
+      `SELECT s.*, u.name AS user_name, uc.name AS cancelled_by_name, cs.status AS session_status,
+         up.name AS pagada_por_name, ps.status AS pago_session_status, ps.numero AS pago_session_numero
        FROM sales s JOIN users u ON u.id = s.user_id
        LEFT JOIN users uc ON uc.id = s.cancelled_by
        LEFT JOIN cash_sessions cs ON cs.id = s.session_id
+       LEFT JOIN users up ON up.id = s.pagada_por
+       LEFT JOIN cash_sessions ps ON ps.id = s.pago_session_id
        WHERE s.id = ? AND s.negocio_id = ? AND s.module = ?`
     )
     .get(Number(id), req.negocioId, req.params.module);
@@ -58,6 +61,22 @@ router.get('/', (req, res) => {
   );
 });
 
+// Morosidad: ventas sin cobrar del rubro (de cualquier día, con o sin cliente), de la más vieja a la más nueva.
+router.get('/pendientes', (req, res) => {
+  res.json(
+    db
+      .prepare(
+        `SELECT s.*, u.name AS user_name,
+           (SELECT COUNT(*) FROM sale_items i WHERE i.sale_id = s.id) AS items_count,
+           CAST(julianday(today_local()) - julianday(date(s.created_at)) AS INTEGER) AS dias
+         FROM sales s JOIN users u ON u.id = s.user_id
+         WHERE s.negocio_id = ? AND s.module = ? AND s.pago_estado = 'pendiente' AND s.status = 'completada'
+         ORDER BY s.created_at, s.id`
+      )
+      .all(req.negocioId, req.params.module)
+  );
+});
+
 router.get('/:id', (req, res) => res.json(getSale(req, req.params.id)));
 
 // Subtotal de una línea. En los productos por kg el vendedor puede cargar el importe final en lugar del peso:
@@ -94,7 +113,10 @@ router.post('/', (req, res) => {
   const { module } = req.params;
   const { items, payment_method, cuenta_id, cliente_id, presupuesto_id } = req.body ?? {};
   if (!Array.isArray(items) || items.length === 0) throw new HttpError(400, 'La venta no tiene productos');
-  const cuenta = validatePayment(req.negocioId, payment_method, cuenta_id);
+  // "pendiente": la venta se registra (y descuenta stock) pero se cobra más adelante; queda sin medio de pago
+  // y no suma a la caja hasta que se registre el pago.
+  const pendiente = payment_method === 'pendiente';
+  const cuenta = pendiente ? null : validatePayment(req.negocioId, payment_method, cuenta_id);
   // El cliente es opcional; si viene, tiene que ser un cliente activo del rubro.
   let cliente = null;
   if (cliente_id !== undefined && cliente_id !== null && cliente_id !== '') {
@@ -144,14 +166,15 @@ router.post('/', (req, res) => {
       db
         .prepare(
           `INSERT INTO sales (negocio_id, module, numero, session_id, user_id, total, payment_method, cuenta_id, cuenta_nombre,
-             cliente_id, cliente_nombre, cliente_direccion, created_at)
-           SELECT ?1, ?2, COALESCE(MAX(numero), 0) + 1, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, now_local()
+             cliente_id, cliente_nombre, cliente_direccion, pago_estado, pago_session_id, created_at)
+           SELECT ?1, ?2, COALESCE(MAX(numero), 0) + 1, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, now_local()
            FROM sales WHERE negocio_id = ?1 AND module = ?2`
         )
         .run(
-          req.negocioId, module, session.id, req.user.id, total, payment_method,
+          req.negocioId, module, session.id, req.user.id, total, pendiente ? null : payment_method,
           cuenta?.id ?? null, cuenta ? cuentaLabel(cuenta) : null,
-          cliente?.id ?? null, cliente ? clienteLabel(cliente) : null, cliente?.direccion ?? null
+          cliente?.id ?? null, cliente ? clienteLabel(cliente) : null, cliente?.direccion ?? null,
+          pendiente ? 'pendiente' : 'pagada', pendiente ? null : session.id
         ).lastInsertRowid
     );
     const insertItem = db.prepare(
@@ -180,8 +203,11 @@ router.post('/', (req, res) => {
 router.post('/:id/cancel', requireAdmin, (req, res) => {
   const sale = getSale(req, req.params.id);
   if (sale.status === 'anulada') throw new HttpError(409, 'La venta ya está anulada');
-  const session = db.prepare('SELECT status FROM cash_sessions WHERE id = ?').get(sale.session_id);
-  if (session.status !== 'abierta') throw new HttpError(409, 'No se puede anular una venta de una caja ya cerrada');
+  // Una venta pendiente de pago no movió plata: se puede anular aunque su caja ya se haya cerrado. Una cobrada
+  // solo mientras siga abierta la caja en la que entró la plata (la del cobro).
+  if (sale.pago_estado === 'pagada' && sale.pago_session_status !== 'abierta') {
+    throw new HttpError(409, 'No se puede anular una venta de una caja ya cerrada');
+  }
 
   tx(() => {
     for (const item of sale.items) {
@@ -214,7 +240,11 @@ router.post('/:id/cancel', requireAdmin, (req, res) => {
 // porque cambiaría el efectivo esperado de un arqueo ya hecho.
 router.put('/:id/payment', (req, res) => {
   const sale = getSale(req, req.params.id);
-  const session = db.prepare('SELECT status FROM cash_sessions WHERE id = ?').get(sale.session_id);
+  if (sale.pago_estado === 'pendiente') {
+    throw new HttpError(409, 'La venta está pendiente de pago: registrá el pago en lugar de cambiar el medio');
+  }
+  // La caja que cuenta es la del cobro (en una venta cobrada al momento es la misma de la venta).
+  const session = { status: sale.pago_session_status };
   if (req.user.role !== 'admin') {
     if (!req.user.puede_cambiar_pago) throw new HttpError(403, 'No tenés permiso para cambiar el medio de pago');
     if (sale.user_id !== req.user.id) throw new HttpError(403, 'Solo podés cambiar el medio de pago de tus propias ventas');
@@ -246,6 +276,28 @@ router.put('/:id/payment', (req, res) => {
       payment_method, cuentaId, cuentaNombre, sale.id
     );
   });
+  res.json(getSale(req, sale.id));
+});
+
+// Registra el pago de una venta pendiente. Cualquier usuario del rubro puede cobrarla; la plata entra en la
+// caja abierta de hoy (no en la de la venta), así que suma al arqueo de esa caja.
+router.post('/:id/pago', (req, res) => {
+  const sale = getSale(req, req.params.id);
+  if (sale.status === 'anulada') throw new HttpError(409, 'La venta está anulada');
+  if (sale.pago_estado !== 'pendiente') throw new HttpError(409, 'La venta ya está pagada');
+  const { payment_method, cuenta_id } = req.body ?? {};
+  const cuenta = validatePayment(req.negocioId, payment_method, cuenta_id);
+  const session = getOpenSession(req.negocioId, req.params.module);
+  if (!session) throw new HttpError(409, 'La caja está cerrada. Abrí la caja para registrar el pago.');
+  // La condición evita cobrarla dos veces si se registra el pago a la vez desde dos equipos.
+  const { changes } = db
+    .prepare(
+      `UPDATE sales SET pago_estado = 'pagada', payment_method = ?, cuenta_id = ?, cuenta_nombre = ?,
+         pago_session_id = ?, pagada_at = now_local(), pagada_por = ?
+       WHERE id = ? AND pago_estado = 'pendiente' AND status = 'completada'`
+    )
+    .run(payment_method, cuenta?.id ?? null, cuenta ? cuentaLabel(cuenta) : null, session.id, req.user.id, sale.id);
+  if (changes !== 1) throw new HttpError(409, 'La venta ya está pagada');
   res.json(getSale(req, sale.id));
 });
 

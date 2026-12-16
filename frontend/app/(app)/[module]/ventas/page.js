@@ -23,6 +23,7 @@ import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { cn } from '@/lib/utils';
 import { useConfirmar } from '@/components/ventas/useConfirmar';
 import VentasHoyTable from '@/components/ventas/VentasHoyTable';
+import MorosidadTable from '@/components/ventas/MorosidadTable';
 import Receipt from '@/components/Receipt';
 import ClientePicker from '@/components/ClientePicker';
 import CambiarMedioPago from '@/components/CambiarMedioPago';
@@ -36,6 +37,7 @@ export default function VentasPage() {
   const products = useLoad(() => moduleApi(module, '/products'), [module]);
   const cash = useLoad(() => moduleApi(module, '/cash/current'), [module]);
   const sales = useLoad(() => moduleApi(module, '/sales'), [module]);
+  const pendientes = useLoad(() => moduleApi(module, '/sales/pendientes'), [module]); // lista de morosidad
   const cuentas = useLoad(() => api('/cuentas'), []);
   const clientes = useLoad(() => moduleApi(module, '/clientes'), [module]);
 
@@ -54,6 +56,7 @@ export default function VentasPage() {
   const [detail, setDetail] = useState(null);
   const [detailError, setDetailError] = useState(null); // error al anular, se muestra dentro del detalle
   const [editingPayment, setEditingPayment] = useState(false); // formulario para cambiar el medio de pago abierto
+  const [cobrando, setCobrando] = useState(false); // formulario para registrar el pago de una venta pendiente abierto
   const qtyInputs = useRef(new Map()); // product_id -> input de cantidad del ticket
   const [focusId, setFocusId] = useState(null);
   const [printing, setPrinting] = useState(null); // venta cuyo comprobante se está imprimiendo
@@ -226,10 +229,16 @@ export default function VentasPage() {
       setCuentaId('');
       setCliente(null);
       setPresupuesto(null);
-      setMessage({ type: 'ok', text: `Venta #${sale.numero} registrada por ${money(sale.total)}`, sale });
+      const pendiente = sale.pago_estado === 'pendiente';
+      setMessage({
+        type: 'ok',
+        text: `Venta #${sale.numero} registrada${pendiente ? ' como pendiente de pago' : ''} por ${money(sale.total)}`,
+        sale,
+      });
       if (autoPrint) setPrinting(sale);
       products.reload();
       sales.reload();
+      if (pendiente) pendientes.reload();
     } catch (err) {
       setMessage({ type: 'error', text: err.message });
       // Si dieron de baja una cuenta mientras tanto, se actualiza la lista.
@@ -254,15 +263,23 @@ export default function VentasPage() {
       setDetail(null);
       sales.reload();
       products.reload();
+      pendientes.reload();
     } catch (err) {
       setDetailError(`No se pudo anular la venta: ${err.message}`);
     }
   }
 
-  const openSale = async (s) => {
+  const openSale = async (s, { cobrar = false } = {}) => {
     setEditingPayment(false);
+    setCobrando(cobrar);
     setDetailError(null);
     setDetail(await moduleApi(module, `/sales/${s.id}`));
+  };
+  const closeDetail = () => {
+    setEditingPayment(false);
+    setCobrando(false);
+    setDetailError(null);
+    setDetail(null);
   };
 
   // Los diálogos y menús de shadcn se abren fuera de la pantalla (en un portal): se les pasa el color del rubro.
@@ -271,10 +288,15 @@ export default function VentasPage() {
   const cashClosed = cash.data === null && !cash.loading;
   // El admin cambia el medio de pago de cualquier venta. Un vendedor con el permiso, solo de las suyas
   // y mientras la caja de esa venta siga abierta (el servidor valida lo mismo).
+  // La caja que cuenta es la del cobro. Una venta pendiente no se cambia: se le registra el pago.
   const puedeCambiarPago = (sale) =>
     sale.status === 'completada' &&
+    sale.pago_estado === 'pagada' &&
     (user.role === 'admin' ||
-      (user.puede_cambiar_pago && sale.user_id === user.id && cash.data?.id === sale.session_id));
+      (user.puede_cambiar_pago && sale.user_id === user.id && cash.data?.id === sale.pago_session_id));
+  const puedeCobrar = (sale) => sale.status === 'completada' && sale.pago_estado === 'pendiente';
+  const deuda = (pendientes.data ?? []).reduce((acc, s) => acc + s.total, 0);
+  const hoy = new Date().toLocaleDateString('sv'); // 'YYYY-MM-DD' local, para mostrar la fecha de ventas de otros días
   const invalid = lines.some((l) => !(l.n > 0) || (l.product.unit === 'unidad' && !Number.isInteger(l.n)));
   const missingWeight = lines.some((l) => l.product.unit === 'kg' && l.qty.trim() === '');
 
@@ -466,6 +488,16 @@ export default function VentasPage() {
                   {label}
                 </ToggleGroupItem>
               ))}
+              {/* Se registra la venta (descuenta stock) y se cobra otro día desde "Pendientes de pago". */}
+              <ToggleGroupItem
+                value="pendiente"
+                className={cn(
+                  'col-span-2 w-full sm:col-span-4',
+                  'data-[state=on]:border-amber-500 data-[state=on]:bg-amber-500 data-[state=on]:text-white'
+                )}
+              >
+                Pendiente de pago
+              </ToggleGroupItem>
             </ToggleGroup>
 
             {pideCuenta && (
@@ -521,7 +553,11 @@ export default function VentasPage() {
               disabled={busy || lines.length === 0 || invalid || cashClosed || faltaCuenta}
               onClick={checkout}
             >
-              {busy ? 'Procesando…' : `Cobrar ${money(total)}`}
+              {busy
+                ? 'Procesando…'
+                : payment === 'pendiente'
+                  ? `Registrar pendiente de pago ${money(total)}`
+                  : `Cobrar ${money(total)}`}
             </Button>
             <div className="flex items-center gap-2">
               <Checkbox
@@ -552,13 +588,28 @@ export default function VentasPage() {
         <VentasHoyTable sales={sales.data ?? []} onSelect={openSale} />
       </Card>
 
+      <Card className="mt-[18px] gap-3 p-[18px]">
+        <CardHeader className="px-0">
+          <CardTitle className="text-base">Pendientes de pago</CardTitle>
+          {pendientes.data?.length > 0 && (
+            <CardAction className="text-sm text-muted-foreground">
+              {pendientes.data.length} {pendientes.data.length === 1 ? 'venta' : 'ventas'} · adeudado{' '}
+              <strong className="text-foreground tabular-nums">{money(deuda)}</strong>
+            </CardAction>
+          )}
+        </CardHeader>
+        <MorosidadTable
+          sales={pendientes.data ?? []}
+          onSelect={openSale}
+          onCobrar={(s) => openSale(s, { cobrar: true })}
+          cobrarDisabled={cashClosed}
+        />
+      </Card>
+
       <Dialog
         open={!!detail}
         onOpenChange={(open) => {
-          if (open) return;
-          setEditingPayment(false);
-          setDetailError(null);
-          setDetail(null);
+          if (!open) closeDetail();
         }}
       >
         {detail && (
@@ -568,7 +619,7 @@ export default function VentasPage() {
             </DialogHeader>
             {/* VentaDetalle y CambiarMedioPago se comparten con el histórico: siguen con el CSS de siempre. */}
             <div>
-              <VentaDetalle sale={detail}>
+              <VentaDetalle sale={detail} conFecha={detail.created_at.slice(0, 10) !== hoy}>
                 <div className="mt-3 flex flex-wrap gap-2">
                   <Button variant="outline" onClick={() => setPrinting(detail)}>
                     Imprimir comprobante
@@ -576,6 +627,15 @@ export default function VentasPage() {
                   {puedeCambiarPago(detail) && (
                     <Button variant="outline" disabled={editingPayment} onClick={() => setEditingPayment(true)}>
                       Cambiar medio de pago
+                    </Button>
+                  )}
+                  {puedeCobrar(detail) && (
+                    <Button
+                      disabled={cobrando || cashClosed}
+                      title={cashClosed ? 'Abrí la caja para registrar el pago' : undefined}
+                      onClick={() => setCobrando(true)}
+                    >
+                      Registrar pago
                     </Button>
                   )}
                   {user.role === 'admin' && detail.status === 'completada' && (
@@ -602,6 +662,23 @@ export default function VentasPage() {
                     setEditingPayment(false);
                     setDetail(updated);
                     sales.reload();
+                    cash.reload();
+                  }}
+                />
+              )}
+              {cobrando && puedeCobrar(detail) && !cashClosed && (
+                <CambiarMedioPago
+                  key={`cobrar-${detail.id}`}
+                  cobrar
+                  module={module}
+                  sale={detail}
+                  cuentas={cuentas.data ?? []}
+                  onCancel={() => setCobrando(false)}
+                  onChanged={(updated) => {
+                    setCobrando(false);
+                    setDetail(updated);
+                    sales.reload();
+                    pendientes.reload();
                     cash.reload();
                   }}
                 />

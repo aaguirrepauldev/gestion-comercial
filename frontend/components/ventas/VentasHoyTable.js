@@ -25,6 +25,7 @@ export default function VentasHoyTable({ sales, onSelect }) {
       <TableBody>
         {sales.map((s) => {
           const anulada = s.status === 'anulada';
+          const pendiente = !anulada && s.pago_estado === 'pendiente';
           return (
             <TableRow
               key={s.id}
@@ -39,8 +40,13 @@ export default function VentasHoyTable({ sales, onSelect }) {
               <TableCell className="text-right tabular-nums">{s.items_count}</TableCell>
               <TableCell className="text-right tabular-nums">{money(s.total)}</TableCell>
               <TableCell>
-                <Badge variant="secondary" className={anulada ? 'bg-red-100 text-destructive' : 'bg-green-100 text-ok'}>
-                  {s.status}
+                <Badge
+                  variant="secondary"
+                  className={
+                    anulada ? 'bg-red-100 text-destructive' : pendiente ? 'bg-amber-100 text-warn' : 'bg-green-100 text-ok'
+                  }
+                >
+                  {pendiente ? 'pendiente de pago' : s.status}
                 </Badge>
               </TableCell>
             </TableRow>

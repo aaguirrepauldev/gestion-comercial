@@ -458,4 +458,34 @@ export const migrations = [
       CREATE UNIQUE INDEX ux_presupuestos_sale ON presupuestos(sale_id) WHERE sale_id IS NOT NULL;
       `),
   },
+  {
+    // Ventas pendientes de pago: se registra la venta (descuenta stock) y se cobra otro día. Mientras está
+    // pendiente no tiene medio de pago, así que se reconstruye la tabla para que payment_method acepte NULL.
+    // pago_session_id es la caja en la que entró la plata (la del cobro, que puede no ser la de la venta):
+    // el arqueo suma por esa caja. Las ventas existentes se cobraron en su propia caja.
+    name: 'ventas pendientes de pago',
+    foreignKeysOff: true,
+    up: (db) => {
+      const { sql } = db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'sales'").get();
+      const nullable = sql.replace(/(payment_method\s+TEXT)\s+NOT NULL/i, '$1');
+      if (nullable !== sql) {
+        const indexes = db
+          .prepare("SELECT sql FROM sqlite_master WHERE type = 'index' AND tbl_name = 'sales' AND sql IS NOT NULL")
+          .all()
+          .map((r) => r.sql);
+        db.exec(nullable.replace(/^CREATE TABLE\s+("?\w+"?)/i, 'CREATE TABLE sales_pendientes'));
+        db.exec('INSERT INTO sales_pendientes SELECT * FROM sales; DROP TABLE sales; ALTER TABLE sales_pendientes RENAME TO sales;');
+        for (const index of indexes) db.exec(index);
+      }
+      db.exec(`
+      ALTER TABLE sales ADD COLUMN pago_estado TEXT NOT NULL DEFAULT 'pagada' CHECK (pago_estado IN ('pagada','pendiente'));
+      ALTER TABLE sales ADD COLUMN pago_session_id INTEGER REFERENCES cash_sessions(id);
+      ALTER TABLE sales ADD COLUMN pagada_at TEXT;
+      ALTER TABLE sales ADD COLUMN pagada_por INTEGER REFERENCES users(id);
+      UPDATE sales SET pago_session_id = session_id;
+      CREATE INDEX ix_sales_pago_session ON sales(pago_session_id);
+      CREATE INDEX ix_sales_pendientes ON sales(negocio_id, module) WHERE pago_estado = 'pendiente';
+      `);
+    },
+  },
 ];

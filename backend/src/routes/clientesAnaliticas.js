@@ -47,7 +47,7 @@ function mediosPreferidos(where, args) {
   const rows = db
     .prepare(
       `SELECT s.cliente_id, s.payment_method, COUNT(*) AS pedidos, SUM(s.total) AS total FROM sales s
-       WHERE ${where} AND s.cliente_id IS NOT NULL GROUP BY s.cliente_id, s.payment_method`
+       WHERE ${where} AND s.cliente_id IS NOT NULL AND s.payment_method IS NOT NULL GROUP BY s.cliente_id, s.payment_method`
     )
     .all(...args);
   for (const r of rows) {

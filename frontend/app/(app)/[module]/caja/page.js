@@ -139,7 +139,7 @@ function Summary({ session }) {
         <span>{money(session.expected_cash)}</span>
       </div>
 
-      <h3>Ventas por medio de pago</h3>
+      <h3>Cobrado por medio de pago</h3>
       {session.sales_by_method.length === 0 && <p className="muted small">Sin ventas.</p>}
       {session.sales_by_method.map((m) => (
         <div className="summary-row" key={m.payment_method}>
@@ -150,9 +150,21 @@ function Summary({ session }) {
         </div>
       ))}
       <div className="summary-row total">
-        <span>Total vendido ({session.sales_count} ventas)</span>
+        <span>Total cobrado ({session.sales_count} ventas)</span>
         <span>{money(session.sales_total)}</span>
       </div>
+      {session.cobros_anteriores?.count > 0 && (
+        <p className="small muted">
+          Incluye {session.cobros_anteriores.count} cobro(s) de ventas pendientes de otras cajas por{' '}
+          {money(session.cobros_anteriores.total)}.
+        </p>
+      )}
+      {session.pendientes?.count > 0 && (
+        <p className="small warn">
+          {session.pendientes.count} venta(s) quedaron pendientes de pago por {money(session.pendientes.total)} (no suman
+          hasta que se cobren).
+        </p>
+      )}
       {session.cancelled_count > 0 && <p className="small muted">{session.cancelled_count} venta(s) anulada(s)</p>}
       {session.transfers_by_account?.length > 0 && (
         <>

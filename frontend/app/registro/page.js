@@ -9,6 +9,12 @@ import { MODULES } from '@/lib/constants';
 import { negocioLink, slugify } from '@/lib/negocio';
 import { useDebounced } from '@/lib/useDebounced';
 import PasswordInput from '@/components/PasswordInput';
+import TarjetaCentrada, { CargandoPantalla } from '@/components/TarjetaCentrada';
+import Aviso from '@/components/Aviso';
+import { Campo, Opcion } from '@/components/Campo';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 
 // Alta de un negocio nuevo con prueba gratis. Crea el negocio y su usuario administrador.
 export default function RegistroPage() {
@@ -67,98 +73,109 @@ export default function RegistroPage() {
     }
   }
 
-  if (!info) return <div className="center-screen muted">Cargando…</div>;
+  if (!info) return <CargandoPantalla />;
 
   return (
-    <div className="center-screen">
-      <form className="card login-card wide" onSubmit={submit}>
-        <h1>Creá tu cuenta</h1>
-        {info.habilitado ? (
-          <>
-            <p className="muted">
-              {info.dias_prueba} días de prueba gratis, sin tarjeta. Después se abona por transferencia.
-            </p>
-            <label>
-              Nombre del negocio
-              <input autoFocus value={form.negocio} onChange={setNombre} required maxLength={80} />
-            </label>
-            <label>
-              Dirección para entrar
-              <input
-                value={form.slug}
-                onChange={(e) => setSlug(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, '-'))}
-                required
-                minLength={2}
-                maxLength={40}
-                autoCapitalize="none"
-                autoCorrect="off"
-              />
-              {form.slug && direccion?.slug === form.slug && !direccion.disponible ? (
-                <span className="small" style={{ color: 'var(--danger)' }}>
+    <TarjetaCentrada
+      wide
+      title="Creá tu cuenta"
+      subtitle={
+        info.habilitado && `${info.dias_prueba} días de prueba gratis, sin tarjeta. Después se abona por transferencia.`
+      }
+      onSubmit={submit}
+    >
+      {info.habilitado ? (
+        <>
+          <Campo label="Nombre del negocio">
+            <Input autoFocus value={form.negocio} onChange={setNombre} required maxLength={80} />
+          </Campo>
+          <Campo
+            label="Dirección para entrar"
+            hint={
+              form.slug && direccion?.slug === form.slug && !direccion.disponible ? (
+                <span className="text-destructive">
                   {direccion.error}{' '}
                   {direccion.sugerencia && (
-                    <button type="button" className="link" onClick={() => setSlug(direccion.sugerencia)}>
+                    <Button
+                      type="button"
+                      variant="link"
+                      className="h-auto p-0 text-xs underline"
+                      onClick={() => setSlug(direccion.sugerencia)}
+                    >
                       Usar {direccion.sugerencia}
-                    </button>
+                    </Button>
                   )}
                 </span>
               ) : (
-                <span className="small muted">
-                  Vos y tus empleados entran desde <strong>{negocioLink(form.slug || 'tu-negocio')}</strong>
-                </span>
-              )}
-            </label>
-            <fieldset className="rubros">
-              <legend>¿Qué tipo de negocio tenés?</legend>
+                <>
+                  Vos y tus empleados entran desde{' '}
+                  <strong className="text-foreground">{negocioLink(form.slug || 'tu-negocio')}</strong>
+                </>
+              )
+            }
+          >
+            <Input
+              value={form.slug}
+              onChange={(e) => setSlug(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, '-'))}
+              required
+              minLength={2}
+              maxLength={40}
+              autoCapitalize="none"
+              autoCorrect="off"
+            />
+          </Campo>
+          <fieldset className="rounded-md border px-3 pt-1 pb-3">
+            <legend className="px-1 text-[13px] font-medium">¿Qué tipo de negocio tenés?</legend>
+            <RadioGroup
+              name="rubro"
+              aria-label="Rubro"
+              className="grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-x-3.5 gap-y-2"
+              value={form.modules[0] ?? ''}
+              onValueChange={pickModule}
+            >
               {Object.values(MODULES).map((m) => (
-                <label key={m.id} className="check">
-                  <input
-                    type="radio"
-                    name="rubro"
-                    checked={form.modules.includes(m.id)}
-                    onChange={() => pickModule(m.id)}
-                  />{' '}
+                <Opcion key={m.id}>
+                  <RadioGroupItem value={m.id} />
                   {m.icon} {m.name}
-                </label>
+                </Opcion>
               ))}
-              <p className="small muted span-all">
-                En la prueba gratis usás un rubro. Con el plan pago podés sumar más (por ejemplo, librería y kiosco).
-              </p>
-            </fieldset>
-            <label>
-              Tu nombre
-              <input value={form.name} onChange={set('name')} required />
-            </label>
-            <label>
-              Teléfono o email de contacto
-              <input value={form.contacto} onChange={set('contacto')} placeholder="Para avisarte antes del vencimiento" />
-            </label>
-            <label>
-              Usuario para entrar
-              <input
-                value={form.username}
-                onChange={(e) => setForm({ ...form, username: e.target.value.toLowerCase().replace(/\s+/g, '') })}
-                required
-                minLength={3}
-                autoCapitalize="none"
-              />
-            </label>
-            <label>
-              Contraseña
-              <PasswordInput value={form.password} onChange={set('password')} required minLength={8} />
-            </label>
-            {error && <div className="alert error">{error}</div>}
-            <button className="btn primary block" disabled={busy}>
-              {busy ? 'Creando…' : 'Empezar la prueba gratis'}
-            </button>
-          </>
-        ) : (
-          <div className="alert">Por ahora las cuentas nuevas se dan de alta a pedido. Escribinos y te la creamos.</div>
-        )}
-        <p className="center small">
-          ¿Ya tenés cuenta? <Link href="/login">Ingresá</Link>
-        </p>
-      </form>
-    </div>
+            </RadioGroup>
+            <p className="mt-2 text-xs text-muted-foreground">
+              En la prueba gratis usás un rubro. Con el plan pago podés sumar más (por ejemplo, librería y kiosco).
+            </p>
+          </fieldset>
+          <Campo label="Tu nombre">
+            <Input value={form.name} onChange={set('name')} required />
+          </Campo>
+          <Campo label="Teléfono o email de contacto">
+            <Input value={form.contacto} onChange={set('contacto')} placeholder="Para avisarte antes del vencimiento" />
+          </Campo>
+          <Campo label="Usuario para entrar">
+            <Input
+              value={form.username}
+              onChange={(e) => setForm({ ...form, username: e.target.value.toLowerCase().replace(/\s+/g, '') })}
+              required
+              minLength={3}
+              autoCapitalize="none"
+            />
+          </Campo>
+          <Campo label="Contraseña">
+            <PasswordInput value={form.password} onChange={set('password')} required minLength={8} />
+          </Campo>
+          {error && <Aviso tone="error">{error}</Aviso>}
+          <Button className="w-full" disabled={busy}>
+            {busy ? 'Creando…' : 'Empezar la prueba gratis'}
+          </Button>
+        </>
+      ) : (
+        <Aviso>Por ahora las cuentas nuevas se dan de alta a pedido. Escribinos y te la creamos.</Aviso>
+      )}
+      <p className="text-center text-xs">
+        ¿Ya tenés cuenta?{' '}
+        <Link href="/login" className="text-primary hover:underline">
+          Ingresá
+        </Link>
+      </p>
+    </TarjetaCentrada>
   );
 }

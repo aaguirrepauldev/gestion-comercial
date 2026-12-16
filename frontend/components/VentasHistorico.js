@@ -8,7 +8,18 @@ import { day, money, shortDay } from '@/lib/format';
 import Modal from '@/components/Modal';
 import SalesTable from '@/components/SalesTable';
 import VentaDetalle from '@/components/VentaDetalle';
-import CambiarMedioPago from '@/components/CambiarMedioPago';
+import CambiarMedioPago, { SEG_ON } from '@/components/CambiarMedioPago';
+import Aviso from '@/components/Aviso';
+import DateRange from '@/components/DateRange';
+import Pager from '@/components/Pager';
+import Seccion from '@/components/Seccion';
+import { Stat, Stats } from '@/components/Stats';
+import { DownloadIcon } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Card } from '@/components/ui/card';
+import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
+import { cn } from '@/lib/utils';
 
 // Histórico de ventas del rubro (solo administradores; se muestra en Inicio): por día, semana o mes,
 // con totales y desglose por medio de pago. Las anuladas no suman; se muestran aparte.
@@ -92,13 +103,15 @@ export default function VentasHistorico({ module }) {
 
   return (
     <>
-      <header className="hist-head">
-        <div className="hist-head-top">
-          <div className="hist-title">
-            <span className="hist-icon" aria-hidden="true">📈</span>
+      <Card className="mb-[18px] gap-3.5 px-[18px] py-4">
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex min-w-0 items-center gap-3">
+            <span className="grid size-[38px] flex-none place-items-center rounded-[10px] bg-primary/10 text-[19px]" aria-hidden="true">
+              📈
+            </span>
             <div>
-              <h2>Histórico de ventas</h2>
-              <p className="muted small">
+              <h2 className="text-[17px] font-semibold">Histórico de ventas</h2>
+              <p className="mt-0.5 text-xs text-muted-foreground">
                 {data
                   ? `Del ${day(data.desde)} al ${day(data.hasta)} · ${data.dias} ${data.dias === 1 ? 'día' : 'días'}`
                   : 'Cargando…'}
@@ -106,177 +119,131 @@ export default function VentasHistorico({ module }) {
             </div>
           </div>
           {data && (
-            <button className="btn outline small hist-csv" onClick={() => descargarCsv(data)} title="Descargar en CSV (Excel)">
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-                <polyline points="7 10 12 15 17 10" />
-                <line x1="12" y1="15" x2="12" y2="3" />
-              </svg>
-              <span>Descargar CSV</span>
-            </button>
+            <Button variant="outline" size="sm" onClick={() => descargarCsv(data)} title="Descargar en CSV (Excel)">
+              <DownloadIcon />
+              <span className="max-md:sr-only">Descargar CSV</span>
+            </Button>
           )}
         </div>
 
-        <div className="hist-controls">
-          <div className="segmented" role="radiogroup" aria-label="Agrupar por">
+        <div className="flex flex-col gap-3 md:flex-row md:flex-wrap md:items-center md:justify-between">
+          <ToggleGroup
+            type="single"
+            variant="outline"
+            aria-label="Agrupar por"
+            className="w-full md:w-fit"
+            value={agrupar}
+            onValueChange={(key) => key && cambiarAgrupacion(key)}
+          >
             {AGRUPACIONES.map(([key, label]) => (
-              <button
-                key={key}
-                role="radio"
-                aria-checked={agrupar === key}
-                className={agrupar === key ? 'on' : ''}
-                onClick={() => cambiarAgrupacion(key)}
-              >
+              <ToggleGroupItem key={key} value={key} className={cn('flex-1 px-3.5 md:flex-none', SEG_ON)}>
                 {label}
-              </button>
+              </ToggleGroupItem>
             ))}
-          </div>
+          </ToggleGroup>
 
-          <div className="date-range" role="group" aria-label="Rango de fechas">
-            <svg className="date-range-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <rect x="3" y="4" width="18" height="18" rx="2" />
-              <line x1="16" y1="2" x2="16" y2="6" />
-              <line x1="8" y1="2" x2="8" y2="6" />
-              <line x1="3" y1="10" x2="21" y2="10" />
-            </svg>
-            <label>
-              <span>Desde</span>
-              <input
-                type="date"
-                value={rango.desde || data?.desde || ''}
-                max={rango.hasta || data?.hasta}
-                onChange={(e) => setRango((r) => ({ ...r, desde: e.target.value }))}
-              />
-            </label>
-            <span className="date-range-sep" aria-hidden="true">→</span>
-            <label>
-              <span>Hasta</span>
-              <input
-                type="date"
-                value={rango.hasta || data?.hasta || ''}
-                min={rango.desde || data?.desde}
-                onChange={(e) => setRango((r) => ({ ...r, hasta: e.target.value }))}
-              />
-            </label>
-            {(rango.desde || rango.hasta) && (
-              <button className="date-range-reset" onClick={() => setRango({ desde: '', hasta: '' })} title="Volver al rango por defecto">
-                ✕<span className="sr-only">Restablecer rango</span>
-              </button>
-            )}
-          </div>
+          <DateRange
+            desde={rango.desde || data?.desde || ''}
+            hasta={rango.hasta || data?.hasta || ''}
+            onChange={(next) => setRango((r) => ({ ...r, ...next }))}
+            onReset={rango.desde || rango.hasta ? () => setRango({ desde: '', hasta: '' }) : undefined}
+            resetLabel="Volver al rango por defecto"
+          />
         </div>
-      </header>
+      </Card>
 
-      {error && <div className="alert error">{error.message}</div>}
+      {error && <Aviso tone="error" className="mb-4">{error.message}</Aviso>}
       {!data ? (
-        !error && <p className="muted">Cargando…</p>
+        !error && <p className="text-muted-foreground">Cargando…</p>
       ) : (
-        <div style={loading ? { opacity: 0.6 } : undefined}>
-          <section className="stats">
-            <div className="card stat">
-              <span className="muted">Total vendido</span>
-              <strong>{money(t.total)}</strong>
-            </div>
-            <div className="card stat">
-              <span className="muted">Ventas</span>
-              <strong>{t.ventas.toLocaleString('es-AR')}</strong>
-            </div>
-            <div className="card stat">
-              <span className="muted">Ticket promedio</span>
-              <strong>{money(t.ticket_promedio)}</strong>
-            </div>
-            <div className="card stat">
-              <span className="muted">Anuladas</span>
-              <strong>{t.anuladas.ventas.toLocaleString('es-AR')}</strong>
-              <span className="small muted">{money(t.anuladas.total)} (no suman)</span>
-            </div>
-          </section>
+        <div className={cn(loading && 'opacity-60')}>
+          <Stats>
+            <Stat label="Total vendido" value={money(t.total)} />
+            <Stat label="Ventas" value={t.ventas.toLocaleString('es-AR')} />
+            <Stat label="Ticket promedio" value={money(t.ticket_promedio)} />
+            <Stat label="Anuladas" value={t.anuladas.ventas.toLocaleString('es-AR')}>
+              <span className="text-xs text-muted-foreground">{money(t.anuladas.total)} (no suman)</span>
+            </Stat>
+          </Stats>
 
-          <section className="card">
-            <div className="table-x">
-              <table className="hover historico">
-                <thead>
-                  <tr>
-                    <th>{agrupar === 'dia' ? 'Día' : agrupar === 'semana' ? 'Semana' : 'Mes'}</th>
-                    <th className="num">Ventas</th>
-                    {MEDIOS.map((m) => (
-                      <th key={m} className="num">{MEDIOS_LABEL[m]}</th>
-                    ))}
-                    <th className="num">Total</th>
-                    <th className="bar-col" aria-hidden="true" />
-                  </tr>
-                </thead>
-                <tbody>
-                  {visibles.map((p) => (
-                    <tr key={p.periodo} onClick={() => abrir(p)} title={agrupar === 'dia' ? 'Ver las ventas del día' : 'Ver por día'}>
-                      <td>
-                        {periodoLabel(agrupar, p)}
-                        {p.anuladas.ventas > 0 && <span className="small muted"> · {p.anuladas.ventas} anul.</span>}
-                      </td>
-                      <td className="num">{p.ventas || <span className="muted">—</span>}</td>
-                      {MEDIOS.map((m) => (
-                        <td key={m} className="num">
-                          {p.medios[m]?.total ? money(p.medios[m].total) : <span className="muted">—</span>}
-                        </td>
-                      ))}
-                      <td className="num">
-                        <strong>{money(p.total)}</strong>
-                      </td>
-                      <td className="bar-col">
-                        <span className="bar-track">
-                          <span className="bar-fill" style={{ width: `${(p.total / max) * 100}%` }} />
-                        </span>
-                      </td>
-                    </tr>
+          <Seccion>
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>{agrupar === 'dia' ? 'Día' : agrupar === 'semana' ? 'Semana' : 'Mes'}</TableHead>
+                  <TableHead className="text-right">Ventas</TableHead>
+                  {MEDIOS.map((m) => (
+                    <TableHead key={m} className="text-right">
+                      {MEDIOS_LABEL[m]}
+                    </TableHead>
                   ))}
-                </tbody>
-                <tfoot>
-                  <tr>
-                    <th>Total{paginas > 1 && <span className="muted"> (todo el rango)</span>}</th>
-                    <th className="num">{t.ventas}</th>
+                  <TableHead className="text-right">Total</TableHead>
+                  <TableHead className="w-[22%] min-w-[120px]" aria-hidden="true" />
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {visibles.map((p) => (
+                  <TableRow
+                    key={p.periodo}
+                    className="cursor-pointer"
+                    onClick={() => abrir(p)}
+                    title={agrupar === 'dia' ? 'Ver las ventas del día' : 'Ver por día'}
+                  >
+                    <TableCell>
+                      {periodoLabel(agrupar, p)}
+                      {p.anuladas.ventas > 0 && (
+                        <span className="text-xs text-muted-foreground"> · {p.anuladas.ventas} anul.</span>
+                      )}
+                    </TableCell>
+                    <TableCell className="text-right tabular-nums">
+                      {p.ventas || <span className="text-muted-foreground">—</span>}
+                    </TableCell>
                     {MEDIOS.map((m) => (
-                      <th key={m} className="num">{money(t.medios[m]?.total)}</th>
+                      <TableCell key={m} className="text-right tabular-nums">
+                        {p.medios[m]?.total ? money(p.medios[m].total) : <span className="text-muted-foreground">—</span>}
+                      </TableCell>
                     ))}
-                    <th className="num">{money(t.total)}</th>
-                    <th className="bar-col" />
-                  </tr>
-                </tfoot>
-              </table>
-            </div>
-            {paginas > 1 && (
-              <nav className="pager" aria-label="Páginas del histórico">
-                <button className="btn outline small" disabled={actual === 0} onClick={() => setPagina(0)} title="Primera página">
-                  «
-                </button>
-                <button className="btn outline small" disabled={actual === 0} onClick={() => setPagina(actual - 1)}>
-                  ‹ Anterior
-                </button>
-                <span className="small muted">
-                  Página {actual + 1} de {paginas} · {actual * POR_PAGINA + 1}–{actual * POR_PAGINA + visibles.length} de{' '}
-                  {periodos.length}
-                </span>
-                <button className="btn outline small" disabled={actual === paginas - 1} onClick={() => setPagina(actual + 1)}>
-                  Siguiente ›
-                </button>
-                <button
-                  className="btn outline small"
-                  disabled={actual === paginas - 1}
-                  onClick={() => setPagina(paginas - 1)}
-                  title="Última página"
-                >
-                  »
-                </button>
-              </nav>
-            )}
-          </section>
+                    <TableCell className="text-right font-semibold tabular-nums">{money(p.total)}</TableCell>
+                    <TableCell>
+                      <span className="block h-2.5 overflow-hidden rounded bg-muted">
+                        <span
+                          className="block h-full min-w-0.5 rounded-r bg-primary"
+                          style={{ width: `${(p.total / max) * 100}%` }}
+                        />
+                      </span>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+              <TableFooter className="bg-transparent [&_td]:font-semibold">
+                <TableRow className="border-t-2 hover:bg-transparent">
+                  <TableCell>
+                    Total{paginas > 1 && <span className="font-normal text-muted-foreground"> (todo el rango)</span>}
+                  </TableCell>
+                  <TableCell className="text-right tabular-nums">{t.ventas}</TableCell>
+                  {MEDIOS.map((m) => (
+                    <TableCell key={m} className="text-right tabular-nums">
+                      {money(t.medios[m]?.total)}
+                    </TableCell>
+                  ))}
+                  <TableCell className="text-right tabular-nums">{money(t.total)}</TableCell>
+                  <TableCell />
+                </TableRow>
+              </TableFooter>
+            </Table>
+            <Pager page={actual + 1} pages={paginas} onPage={(n) => setPagina(n - 1)} label="Páginas del histórico">
+              Página {actual + 1} de {paginas} · {actual * POR_PAGINA + 1}–{actual * POR_PAGINA + visibles.length} de{' '}
+              {periodos.length}
+            </Pager>
+          </Seccion>
         </div>
       )}
 
       {diaAbierto && (
         <Modal title={`Ventas del ${day(diaAbierto)}`} wide onClose={() => setDiaAbierto(null)}>
-          {ventasDia.error && <div className="alert error">{ventasDia.error.message}</div>}
+          {ventasDia.error && <Aviso tone="error">{ventasDia.error.message}</Aviso>}
           {!ventasDia.data ? (
-            !ventasDia.error && <p className="muted">Cargando…</p>
+            !ventasDia.error && <p className="text-muted-foreground">Cargando…</p>
           ) : (
             <SalesTable
               sales={ventasDia.data}
@@ -303,17 +270,17 @@ export default function VentasHistorico({ module }) {
         >
           <VentaDetalle sale={venta} conFecha>
             {venta.status === 'completada' && venta.pago_estado === 'pagada' && (
-              <div className="row-actions venta-acciones">
-                <button className="btn outline" disabled={editandoPago} onClick={() => setEditandoPago(true)}>
+              <div className="mt-3 flex flex-wrap gap-2">
+                <Button variant="outline" disabled={editandoPago} onClick={() => setEditandoPago(true)}>
                   Cambiar medio de pago
-                </button>
+                </Button>
               </div>
             )}
             {venta.status === 'completada' && venta.pago_estado === 'pendiente' && (
-              <div className="row-actions venta-acciones">
-                <button className="btn primary" disabled={cobrando} onClick={() => setCobrando(true)}>
+              <div className="mt-3 flex flex-wrap gap-2">
+                <Button disabled={cobrando} onClick={() => setCobrando(true)}>
                   Registrar pago
-                </button>
+                </Button>
               </div>
             )}
           </VentaDetalle>

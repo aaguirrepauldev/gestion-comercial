@@ -1,0 +1,50 @@
+/* Lo que sale por la impresora. En pantalla estos bloques no se ven. */
+
+/* Comprobante impreso (ticket térmico): oculto en pantalla, es lo único que sale al imprimir */
+.receipt { display: none; }
+@media print {
+  @page { margin: 0; }
+  body { background: #fff; }
+  body > :not(.receipt):not(.presupuesto-print) { display: none !important; }
+  /* Las térmicas imprimen clarito los trazos finos: todo en negro puro, en negrita y algo más grande. */
+  .receipt {
+    display: block; width: var(--receipt-width, 72mm); padding: 3mm 2mm;
+    font-family: Arial, Helvetica, sans-serif; font-size: 14px; font-weight: 700; line-height: 1.35; color: #000;
+    -webkit-print-color-adjust: exact; print-color-adjust: exact;
+  }
+  .receipt * { color: #000 !important; background: transparent !important; font-weight: inherit; }
+  .receipt hr { border: 0; border-top: 2px solid #000; margin: 6px 0; }
+  .receipt-center { text-align: center; }
+  .receipt-title { font-size: 18px; font-weight: 900; }
+  .receipt-row { display: flex; justify-content: space-between; gap: 8px; }
+  .receipt-item { margin-bottom: 4px; }
+  .receipt .receipt-total { font-weight: 900; font-size: 17px; }
+}
+
+/* Presupuesto impreso en A4 (o guardado como PDF desde el diálogo de impresión). Usa una página con nombre
+   para tener márgenes propios: el ticket térmico imprime sin márgenes. */
+.presupuesto-print { display: none; }
+@page presupuesto { size: A4; margin: 15mm 14mm; }
+@media print {
+  .presupuesto-print {
+    display: block; page: presupuesto; color: #000; font-family: Arial, Helvetica, sans-serif; font-size: 11pt;
+    line-height: 1.4; -webkit-print-color-adjust: exact; print-color-adjust: exact;
+  }
+  .pp-header { display: flex; justify-content: space-between; gap: 24px; border-bottom: 2px solid #000; padding-bottom: 10px; }
+  .pp-negocio { font-size: 18pt; font-weight: 700; }
+  .pp-doc { text-align: right; }
+  .pp-titulo { font-size: 16pt; font-weight: 700; letter-spacing: 1px; }
+  .pp-cliente { margin: 14px 0; padding: 8px 10px; border: 1px solid #999; border-radius: 4px; }
+  .pp-label { font-weight: 700; }
+  .pp-items { width: 100%; border-collapse: collapse; }
+  .pp-items th, .pp-items td { padding: 6px 8px; border-bottom: 1px solid #ccc; text-align: left; vertical-align: top; }
+  .pp-items thead th { background: #eee; color: #000; border-bottom: 2px solid #000; }
+  .pp-items tr { break-inside: avoid; }
+  .pp-items tfoot td { font-size: 13pt; font-weight: 700; border-top: 2px solid #000; border-bottom: 0; }
+  .pp-num { text-align: right !important; white-space: nowrap; }
+  .pp-cant { white-space: nowrap; width: 1%; }
+  .pp-notas { margin-top: 14px; white-space: pre-wrap; }
+  .pp-footer { margin-top: 24px; font-size: 9pt; color: #444; }
+  .pp-anulado { margin-top: 10px; font-size: 14pt; font-weight: 700; color: #000; }
+}
+

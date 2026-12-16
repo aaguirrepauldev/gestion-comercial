@@ -8,6 +8,14 @@ import { useLoad } from '@/lib/useLoad';
 import { useDebounced } from '@/lib/useDebounced';
 import ClienteForm, { EMPTY_CLIENTE } from '@/components/ClienteForm';
 import ClientesAnaliticas from '@/components/ClientesAnaliticas';
+import PageHeader from '@/components/PageHeader';
+import Seccion from '@/components/Seccion';
+import Aviso from '@/components/Aviso';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 
 // Clientes del rubro (los de la librería no son los de la avícola: piden cosas distintas). En Ventas se puede elegir uno para que su nombre
 // y dirección salgan en el comprobante. Un cliente que ya no se usa se da de baja (no se borra).
@@ -26,75 +34,68 @@ export default function ClientesPage() {
 
   return (
     <>
-      <header className="page-header">
-        <h1>Clientes de {MODULES[module].name}</h1>
-        <div className="form-actions">
-          <button className="btn primary" onClick={() => setEditing(EMPTY_CLIENTE)}>
-            + Nuevo cliente
-          </button>
-        </div>
-      </header>
+      <PageHeader title={`Clientes de ${MODULES[module].name}`}>
+        <Button onClick={() => setEditing(EMPTY_CLIENTE)}>+ Nuevo cliente</Button>
+      </PageHeader>
 
-      <div className="tabs" role="tablist">
-        {[
-          ['listado', '📇 Listado'],
-          ['analiticas', '📊 Analíticas'],
-        ].map(([key, label]) => (
-          <button
-            key={key}
-            role="tab"
-            aria-selected={tab === key}
-            className={tab === key ? 'on' : ''}
-            onClick={() => setTab(key)}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
+      <Tabs value={tab} onValueChange={setTab} className="gap-[18px]">
+        <TabsList>
+          <TabsTrigger value="listado">📇 Listado</TabsTrigger>
+          <TabsTrigger value="analiticas">📊 Analíticas</TabsTrigger>
+        </TabsList>
 
-      {tab === 'analiticas' ? (
-        <ClientesAnaliticas />
-      ) : (
-        <section className="card">
-          <input
-            className="search"
-            placeholder="Buscar por nombre, apellido, teléfono o dirección…"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-          />
-          {clientes.error && <div className="alert error">{clientes.error.message}</div>}
-          {clientes.data?.length === 0 ? (
-            <p className="muted">
-              {q ? 'No hay clientes que coincidan con la búsqueda.' : 'Todavía no cargaste ningún cliente.'}
-            </p>
-          ) : (
-            <table className="hover">
-              <thead>
-                <tr>
-                  <th>Apellido y nombre</th>
-                  <th>Dirección</th>
-                  <th>Teléfono</th>
-                  <th>Estado</th>
-                </tr>
-              </thead>
-              <tbody>
-                {(clientes.data ?? []).map((c) => (
-                  <tr key={c.id} onClick={() => setEditing({ ...c, active: !!c.active })}>
-                    <td>
-                      {c.apellido}, {c.nombre}
-                    </td>
-                    <td>{c.direccion ?? <span className="muted">—</span>}</td>
-                    <td>{c.telefono ?? <span className="muted">—</span>}</td>
-                    <td>
-                      <span className={`badge ${c.active ? 'ok' : 'danger'}`}>{c.active ? 'activo' : 'de baja'}</span>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
-        </section>
-      )}
+        <TabsContent value="analiticas">
+          <ClientesAnaliticas />
+        </TabsContent>
+
+        <TabsContent value="listado">
+          <Seccion>
+            <Input
+              className="max-w-[420px]"
+              placeholder="Buscar por nombre, apellido, teléfono o dirección…"
+              aria-label="Buscar clientes"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+            {clientes.error && <Aviso tone="error">{clientes.error.message}</Aviso>}
+            {clientes.data?.length === 0 ? (
+              <p className="text-muted-foreground">
+                {q ? 'No hay clientes que coincidan con la búsqueda.' : 'Todavía no cargaste ningún cliente.'}
+              </p>
+            ) : (
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Apellido y nombre</TableHead>
+                    <TableHead>Dirección</TableHead>
+                    <TableHead>Teléfono</TableHead>
+                    <TableHead>Estado</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {(clientes.data ?? []).map((c) => (
+                    <TableRow key={c.id} className="cursor-pointer" onClick={() => setEditing({ ...c, active: !!c.active })}>
+                      <TableCell>
+                        {c.apellido}, {c.nombre}
+                      </TableCell>
+                      <TableCell>{c.direccion ?? <span className="text-muted-foreground">—</span>}</TableCell>
+                      <TableCell>{c.telefono ?? <span className="text-muted-foreground">—</span>}</TableCell>
+                      <TableCell>
+                        <Badge
+                          variant="secondary"
+                          className={c.active ? 'bg-green-100 text-ok' : 'bg-red-100 text-destructive'}
+                        >
+                          {c.active ? 'activo' : 'de baja'}
+                        </Badge>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            )}
+          </Seccion>
+        </TabsContent>
+      </Tabs>
 
       {editing && (
         <ClienteForm

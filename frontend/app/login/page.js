@@ -7,6 +7,11 @@ import { api } from '@/lib/api';
 import { homePath, useAuth } from '@/lib/auth';
 import { getSavedNegocio, saveNegocio } from '@/lib/negocio';
 import PasswordInput from '@/components/PasswordInput';
+import TarjetaCentrada, { CargandoPantalla } from '@/components/TarjetaCentrada';
+import Aviso from '@/components/Aviso';
+import { Campo } from '@/components/Campo';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 
 // Los usuarios son únicos dentro de cada negocio, así que para entrar hace falta saber de qué negocio.
 // Llega por el link del negocio (tuapp.com/libreria-centro → /login/?negocio=libreria-centro), queda
@@ -67,70 +72,69 @@ export default function LoginPage() {
     }
   }
 
-  if (!ready) return <div className="center-screen muted">Cargando…</div>;
+  if (!ready) return <CargandoPantalla />;
+
+  const codigo = (t) => <code className="rounded bg-muted px-1 py-px">{t}</code>;
 
   return (
-    <div className="center-screen">
-      <form className="card login-card" onSubmit={submit}>
-        <h1>{negocio ? negocio.nombre : 'Gestión Comercial'}</h1>
-        {negocio ? (
-          <p className="muted small">
+    <TarjetaCentrada
+      title={negocio ? negocio.nombre : 'Gestión Comercial'}
+      subtitle={
+        negocio ? (
+          <span className="text-xs">
             Ingresá con tu usuario ·{' '}
-            <button type="button" className="link" onClick={changeNegocio}>
+            <Button type="button" variant="link" className="h-auto p-0 text-xs underline underline-offset-2" onClick={changeNegocio}>
               Otro negocio
-            </button>
-          </p>
+            </Button>
+          </span>
         ) : (
-          <>
-            <p className="muted">Stock, ventas y caja para tu negocio</p>
-            <label>
-              Código del negocio
-              <input
-                autoFocus
-                value={form.negocio}
-                onChange={(e) => setForm({ ...form, negocio: e.target.value.toLowerCase().replace(/\s+/g, '-') })}
-                placeholder="por ejemplo libreria-centro"
-                autoCapitalize="none"
-                autoCorrect="off"
-              />
-              <span className="small muted">Es lo que va después de la barra en el link de tu negocio.</span>
-            </label>
-          </>
-        )}
-        <label>
-          Usuario
-          <input
-            autoFocus={Boolean(negocio)}
-            value={form.username}
-            onChange={(e) => setForm({ ...form, username: e.target.value })}
+          'Stock, ventas y caja para tu negocio'
+        )
+      }
+      onSubmit={submit}
+    >
+      {!negocio && (
+        <Campo label="Código del negocio" hint="Es lo que va después de la barra en el link de tu negocio.">
+          <Input
+            autoFocus
+            value={form.negocio}
+            onChange={(e) => setForm({ ...form, negocio: e.target.value.toLowerCase().replace(/\s+/g, '-') })}
+            placeholder="por ejemplo libreria-centro"
             autoCapitalize="none"
-            required
+            autoCorrect="off"
           />
-        </label>
-        <label>
-          Contraseña
-          <PasswordInput
-            value={form.password}
-            onChange={(e) => setForm({ ...form, password: e.target.value })}
-            required
-          />
-        </label>
-        {error && <div className="alert error">{error}</div>}
-        <button className="btn primary block" disabled={busy}>
-          {busy ? 'Ingresando…' : 'Ingresar'}
-        </button>
-        {signup && (
-          <p className="center small">
-            ¿Todavía no tenés cuenta? <Link href="/registro">Probalo gratis {signup.dias_prueba} días</Link>
-          </p>
-        )}
-        {process.env.NODE_ENV !== 'production' && (
-          <p className="hint">
-            Demo (código <code>demo</code>): <code>admin / admin123</code> · <code>libreria / libreria123</code> ·{' '}
-            <code>avicola / avicola123</code> · sin código: <code>superadmin / superadmin123</code>
-          </p>
-        )}
-      </form>
-    </div>
+        </Campo>
+      )}
+      <Campo label="Usuario">
+        <Input
+          autoFocus={Boolean(negocio)}
+          value={form.username}
+          onChange={(e) => setForm({ ...form, username: e.target.value })}
+          autoCapitalize="none"
+          required
+        />
+      </Campo>
+      <Campo label="Contraseña">
+        <PasswordInput value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} required />
+      </Campo>
+      {error && <Aviso tone="error">{error}</Aviso>}
+      <Button className="w-full" disabled={busy}>
+        {busy ? 'Ingresando…' : 'Ingresar'}
+      </Button>
+      {signup && (
+        <p className="text-center text-xs">
+          ¿Todavía no tenés cuenta?{' '}
+          <Link href="/registro" className="text-primary hover:underline">
+            Probalo gratis {signup.dias_prueba} días
+          </Link>
+        </p>
+      )}
+      {process.env.NODE_ENV !== 'production' && (
+        <p className="text-center text-[11px] leading-[1.8] text-muted-foreground">
+          Demo (código {codigo('demo')}): {codigo('admin / admin123')} · {codigo('libreria / libreria123')} ·{' '}
+          {codigo('avicola / avicola123')} · sin código: {codigo('superadmin / superadmin123')}
+        </p>
+      )}
+    </TarjetaCentrada>
   );
 }

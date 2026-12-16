@@ -12,16 +12,31 @@ import Modal from '@/components/Modal';
 import { useDialog } from '@/components/ConfirmDialog';
 import ClientePicker from '@/components/ClientePicker';
 import PresupuestoPrint, { numeroPresupuesto } from '@/components/PresupuestoPrint';
+import { Dato, Datos, ItemsTabla, TotalBox } from '@/components/VentaDetalle';
+import { SEG_ON } from '@/components/CambiarMedioPago';
+import PageHeader from '@/components/PageHeader';
+import Seccion from '@/components/Seccion';
+import Aviso from '@/components/Aviso';
+import { Campo, FormActions } from '@/components/Campo';
+import { XIcon } from 'lucide-react';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { Textarea } from '@/components/ui/textarea';
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
+import { cn } from '@/lib/utils';
 
 // Presupuestos del rubro: se arman con productos y cliente, tienen fecha y vencimiento, y se imprimen en A4 o se
 // guardan como PDF desde el diálogo de impresión. Un presupuesto vigente se convierte en venta con sus precios.
 // Los habilita el superadmin por negocio.
 
 const ESTADOS = {
-  vigente: { label: 'Vigente', badge: 'ok' },
-  vencido: { label: 'Vencido', badge: 'warn' },
-  convertido: { label: 'Convertido', badge: '' },
-  anulado: { label: 'Anulado', badge: 'danger' },
+  vigente: { label: 'Vigente', badge: 'bg-green-100 text-ok' },
+  vencido: { label: 'Vencido', badge: 'bg-amber-100 text-warn' },
+  convertido: { label: 'Convertido', badge: 'text-muted-foreground' },
+  anulado: { label: 'Anulado', badge: 'bg-red-100 text-destructive' },
 };
 const FILTROS = [['', 'Todos'], ['vigente', 'Vigentes'], ['vencido', 'Vencidos'], ['convertido', 'Convertidos'], ['anulado', 'Anulados']];
 const DIAS_VALIDEZ = 15;
@@ -36,7 +51,11 @@ function sumarDias(fecha, n) {
 
 function EstadoBadge({ estado }) {
   const e = ESTADOS[estado] ?? { label: estado, badge: '' };
-  return <span className={`badge ${e.badge}`}>{e.label}</span>;
+  return (
+    <Badge variant="secondary" className={e.badge}>
+      {e.label}
+    </Badge>
+  );
 }
 
 export default function PresupuestosPage() {
@@ -53,23 +72,18 @@ export default function PresupuestosPage() {
   );
 
   if (!user.negocio?.presupuestos) {
-    return <div className="alert warn">Los presupuestos no están habilitados para este negocio. Pedile al soporte que los active.</div>;
+    return (
+      <Aviso tone="warn">Los presupuestos no están habilitados para este negocio. Pedile al soporte que los active.</Aviso>
+    );
   }
 
   const open = async (p) => setDetail(await moduleApi(module, `/presupuestos/${p.id}`));
 
   return (
     <>
-      <header className="page-header">
-        <h1>Presupuestos</h1>
-        {!creating && (
-          <div className="form-actions">
-            <button className="btn primary" onClick={() => setCreating(true)}>
-              + Nuevo presupuesto
-            </button>
-          </div>
-        )}
-      </header>
+      <PageHeader title="Presupuestos">
+        {!creating && <Button onClick={() => setCreating(true)}>+ Nuevo presupuesto</Button>}
+      </PageHeader>
 
       {creating ? (
         <NuevoPresupuesto
@@ -83,55 +97,65 @@ export default function PresupuestosPage() {
           }}
         />
       ) : (
-        <section className="card">
-          <div className="filters presupuesto-filtros" role="group" aria-label="Estado">
+        <Seccion>
+          <ToggleGroup
+            type="single"
+            variant="outline"
+            size="sm"
+            spacing={1.5}
+            aria-label="Estado"
+            className="flex-wrap"
+            // Radix no admite '' como valor: "Todos" va como 'todos'.
+            value={filtro || 'todos'}
+            onValueChange={(v) => v && setFiltro(v === 'todos' ? '' : v)}
+          >
             {FILTROS.map(([key, label]) => (
-              <button
-                key={key}
-                className={`btn small ${filtro === key ? 'primary' : 'outline'}`}
-                aria-pressed={filtro === key}
-                onClick={() => setFiltro(key)}
-              >
+              <ToggleGroupItem key={key} value={key || 'todos'} className={cn('px-3', SEG_ON)}>
                 {label}
-              </button>
+              </ToggleGroupItem>
             ))}
-          </div>
-          {lista.error && <div className="alert error">{lista.error.message}</div>}
+          </ToggleGroup>
+          {lista.error && <Aviso tone="error">{lista.error.message}</Aviso>}
           {lista.data?.length === 0 ? (
-            <p className="muted">No hay presupuestos{filtro ? ' con ese estado' : ''}.</p>
+            <p className="text-muted-foreground">No hay presupuestos{filtro ? ' con ese estado' : ''}.</p>
           ) : (
-            <div>
-              <table className="hover">
-                <thead>
-                  <tr>
-                    <th>#</th>
-                    <th>Fecha</th>
-                    <th>Cliente</th>
-                    <th>Vence</th>
-                    <th className="num">Ítems</th>
-                    <th className="num">Total</th>
-                    <th>Estado</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {(lista.data ?? []).map((p) => (
-                    <tr key={p.id} onClick={() => open(p)} className={p.estado === 'anulado' ? 'struck' : ''}>
-                      <td>{p.numero}</td>
-                      <td>{day(p.fecha)}</td>
-                      <td>{p.cliente_nombre}</td>
-                      <td>{day(p.vence_el)}</td>
-                      <td className="num">{p.items_count}</td>
-                      <td className="num">{money(p.total)}</td>
-                      <td>
-                        <EstadoBadge estado={p.estado} />
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>#</TableHead>
+                  <TableHead>Fecha</TableHead>
+                  <TableHead>Cliente</TableHead>
+                  <TableHead>Vence</TableHead>
+                  <TableHead className="text-right">Ítems</TableHead>
+                  <TableHead className="text-right">Total</TableHead>
+                  <TableHead>Estado</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {(lista.data ?? []).map((p) => (
+                  <TableRow
+                    key={p.id}
+                    onClick={() => open(p)}
+                    className={cn(
+                      'cursor-pointer',
+                      p.estado === 'anulado' && 'text-muted-foreground [&>td:not(:last-child)]:line-through'
+                    )}
+                  >
+                    <TableCell>{p.numero}</TableCell>
+                    <TableCell>{day(p.fecha)}</TableCell>
+                    <TableCell>{p.cliente_nombre}</TableCell>
+                    <TableCell>{day(p.vence_el)}</TableCell>
+                    <TableCell className="text-right tabular-nums">{p.items_count}</TableCell>
+                    <TableCell className="text-right tabular-nums">{money(p.total)}</TableCell>
+                    <TableCell>
+                      <EstadoBadge estado={p.estado} />
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
           )}
-        </section>
+        </Seccion>
       )}
 
       {detail && (
@@ -222,120 +246,127 @@ function NuevoPresupuesto({ module, onCancel, onSaved }) {
   }
 
   return (
-    <section className="presupuesto-editor">
-      <div className="card">
-        <input
-          className="search"
+    <section className="grid grid-cols-[minmax(0,1fr)] items-start gap-[18px] min-[1101px]:grid-cols-[minmax(0,1fr)_520px]">
+      <Card className="gap-0 p-[18px]">
+        <Input
           placeholder="Buscar por nombre o código…"
+          aria-label="Buscar productos"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           autoFocus
         />
-        <div className="product-grid">
+        <div className="mt-3.5 grid max-h-[60vh] grid-cols-[repeat(auto-fill,minmax(170px,1fr))] gap-2.5 overflow-y-auto p-0.5">
           {filtered.map((p) => (
-            <button key={p.id} className="product-tile" onClick={() => add(p)}>
-              <span className="name">{p.name}</span>
-              <span className="price">
+            <Button
+              key={p.id}
+              variant="outline"
+              className="h-auto flex-col items-start gap-1 p-2.5 text-left whitespace-normal hover:border-primary hover:bg-background hover:ring-1 hover:ring-primary"
+              onClick={() => add(p)}
+            >
+              <span className="min-h-[2.6em] font-semibold">{p.name}</span>
+              <span className="font-bold text-primary">
                 {money(p.price)}
                 {p.unit === 'kg' ? ' /kg' : ''}
               </span>
-            </button>
+            </Button>
           ))}
-          {products.data && filtered.length === 0 && <p className="muted">Sin resultados.</p>}
+          {products.data && filtered.length === 0 && <p className="text-sm text-muted-foreground">Sin resultados.</p>}
         </div>
-      </div>
+      </Card>
 
-      <div className="card cart">
-        <div className="cart-header">
-          <h2>Nuevo presupuesto</h2>
-        </div>
+      <Card className="gap-3 p-[18px] min-[1101px]:sticky min-[1101px]:top-6">
+        <CardHeader className="px-0">
+          <CardTitle className="text-base">Nuevo presupuesto</CardTitle>
+        </CardHeader>
 
-        <ClientePicker
-          clientes={clientes.data ?? []}
-          value={cliente}
-          onChange={setCliente}
-          onCreated={clientes.reload}
-          required
-        />
+        <CardContent className="flex flex-col gap-3 px-0">
+          <ClientePicker
+            clientes={clientes.data ?? []}
+            value={cliente}
+            onChange={setCliente}
+            onCreated={clientes.reload}
+            required
+          />
 
-        <div className="presupuesto-fechas">
-          <label>
-            Fecha
-            <input type="date" value={fecha} onChange={(e) => changeFecha(e.target.value)} required />
-          </label>
-          <label>
-            Válido hasta
-            <input type="date" value={venceEl} min={fecha} onChange={(e) => setVenceEl(e.target.value)} required />
-          </label>
-        </div>
+          <div className="grid grid-cols-2 gap-2.5">
+            <Campo label="Fecha">
+              <Input type="date" value={fecha} onChange={(e) => changeFecha(e.target.value)} required />
+            </Campo>
+            <Campo label="Válido hasta">
+              <Input type="date" value={venceEl} min={fecha} onChange={(e) => setVenceEl(e.target.value)} required />
+            </Campo>
+          </div>
 
-        <div className="cart-items">
-          {lines.length === 0 ? (
-            <p className="muted">Seleccioná productos para agregarlos.</p>
-          ) : (
-            <table>
-              <tbody>
-                {lines.map((l) => (
-                  <tr key={l.product.id}>
-                    <td>
-                      {l.product.name}
-                      <div className="small muted">
-                        {money(l.product.price)}
-                        {l.product.unit === 'kg' ? ' /kg' : ''}
-                      </div>
-                    </td>
-                    <td className="qty-cell">
-                      <div className="qty-field">
-                        <input
-                          className="qty-input"
-                          inputMode="decimal"
-                          value={l.qty}
-                          aria-label={`Cantidad de ${l.product.name}`}
-                          onChange={(e) => updateQty(l.product.id, e.target.value)}
-                        />
-                        <span className="small muted">{l.product.unit === 'kg' ? 'kg' : 'u.'}</span>
-                      </div>
-                    </td>
-                    <td className="num">{money(l.subtotal)}</td>
-                    <td>
-                      <button className="btn ghost small" onClick={() => remove(l.product.id)} aria-label="Quitar">
-                        ✕
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+          <div className="min-h-[260px]">
+            {lines.length === 0 ? (
+              <p className="text-sm text-muted-foreground">Seleccioná productos para agregarlos.</p>
+            ) : (
+              <Table className="[&_td]:px-1 sm:[&_td]:px-2">
+                <TableBody>
+                  {lines.map((l) => (
+                    <TableRow key={l.product.id} className="hover:bg-transparent">
+                      <TableCell className="whitespace-normal">
+                        {l.product.name}
+                        <div className="text-xs text-muted-foreground">
+                          {money(l.product.price)}
+                          {l.product.unit === 'kg' ? ' /kg' : ''}
+                        </div>
+                      </TableCell>
+                      <TableCell>
+                        <div className="flex items-center gap-1.5">
+                          <Input
+                            className="h-8 w-14 px-2 text-right sm:w-[72px]"
+                            inputMode="decimal"
+                            value={l.qty}
+                            aria-label={`Cantidad de ${l.product.name}`}
+                            onChange={(e) => updateQty(l.product.id, e.target.value)}
+                          />
+                          <span className="text-xs text-muted-foreground">{l.product.unit === 'kg' ? 'kg' : 'u.'}</span>
+                        </div>
+                      </TableCell>
+                      <TableCell className="text-right tabular-nums">{money(l.subtotal)}</TableCell>
+                      <TableCell className="w-0 pr-0">
+                        <Button
+                          variant="ghost"
+                          size="icon-xs"
+                          onClick={() => remove(l.product.id)}
+                          aria-label={`Quitar ${l.product.name}`}
+                        >
+                          <XIcon />
+                        </Button>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            )}
+          </div>
+
+          <div className="flex items-baseline justify-between border-t pt-3 text-base">
+            <span>Total</span>
+            <strong className="text-[26px] tabular-nums">{money(total)}</strong>
+          </div>
+
+          <Campo label="Observaciones (opcional)">
+            <Textarea rows={2} maxLength={500} value={notas} onChange={(e) => setNotas(e.target.value)} />
+          </Campo>
+
+          {error && <Aviso tone="error">{error}</Aviso>}
+          {invalid && (
+            <p className="text-xs text-destructive">Revisá las cantidades (los productos por unidad van enteros).</p>
           )}
-        </div>
 
-        <div className="cart-total">
-          <span>Total</span>
-          <strong>{money(total)}</strong>
-        </div>
-
-        <label className="presupuesto-notas">
-          Observaciones (opcional)
-          <textarea rows={2} maxLength={500} value={notas} onChange={(e) => setNotas(e.target.value)} />
-        </label>
-
-        {error && <div className="alert error">{error}</div>}
-        {invalid && <p className="small danger">Revisá las cantidades (los productos por unidad van enteros).</p>}
-
-        <div className="form-actions">
-          <button className="btn outline" onClick={onCancel} disabled={busy}>
-            Cancelar
-          </button>
-          <button
-            className="btn primary"
-            onClick={save}
-            disabled={busy || !cliente || lines.length === 0 || invalid || !fecha || !venceEl}
-          >
-            {busy ? 'Guardando…' : 'Guardar e imprimir'}
-          </button>
-        </div>
-        {!cliente && lines.length > 0 && <p className="small muted">Elegí el cliente del presupuesto.</p>}
-      </div>
+          <FormActions>
+            <Button variant="outline" onClick={onCancel} disabled={busy}>
+              Cancelar
+            </Button>
+            <Button onClick={save} disabled={busy || !cliente || lines.length === 0 || invalid || !fecha || !venceEl}>
+              {busy ? 'Guardando…' : 'Guardar e imprimir'}
+            </Button>
+          </FormActions>
+          {!cliente && lines.length > 0 && <p className="text-xs text-muted-foreground">Elegí el cliente del presupuesto.</p>}
+        </CardContent>
+      </Card>
     </section>
   );
 }
@@ -420,80 +451,39 @@ function PresupuestoDetalle({ module, presupuesto: p, onClose, onPrint, onChange
 
   return (
     <Modal title={`Presupuesto #${p.numero}`} onClose={onClose}>
-      <div className="venta-detalle">
-        <div className="venta-pago">
+      <div>
+        <div className="mb-3.5 flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
           <EstadoBadge estado={p.estado} />
-          {p.estado === 'convertido' && <span className="venta-cuenta">Venta #{p.sale_numero}</span>}
-          {p.estado === 'anulado' && <span className="venta-cuenta">Anulado por {p.cancelled_by_name}</span>}
+          {p.estado === 'convertido' && <span className="font-medium text-muted-foreground">Venta #{p.sale_numero}</span>}
+          {p.estado === 'anulado' && (
+            <span className="font-medium text-muted-foreground">Anulado por {p.cancelled_by_name}</span>
+          )}
         </div>
-        <dl className="venta-meta">
-          <div>
-            <dt>Fecha</dt>
-            <dd>{day(p.fecha)}</dd>
-          </div>
-          <div>
-            <dt>Válido hasta</dt>
-            <dd>{day(p.vence_el)}</dd>
-          </div>
-          <div>
-            <dt>Hecho por</dt>
-            <dd>{p.user_name}</dd>
-          </div>
-          <div className="venta-meta-cliente">
-            <dt>Cliente</dt>
-            <dd>
-              {p.cliente_nombre}
-              {p.cliente_direccion && <span className="muted"> · {p.cliente_direccion}</span>}
-              {p.cliente_telefono && <span className="muted"> · {p.cliente_telefono}</span>}
-            </dd>
-          </div>
-        </dl>
-        <table className="venta-items">
-          <thead>
-            <tr>
-              <th>Producto</th>
-              <th className="num col-cant">Cantidad</th>
-              <th className="num col-precio">Precio</th>
-              <th className="num">Subtotal</th>
-            </tr>
-          </thead>
-          <tbody>
-            {p.items.map((i) => (
-              <tr key={i.id}>
-                <td>
-                  <span className="item-nombre">{i.product_name}</span>
-                  <span className="item-sub muted small">
-                    {qty(i.qty, i.unit)} × {money(i.unit_price)}
-                  </span>
-                </td>
-                <td className="num col-cant">{qty(i.qty, i.unit)}</td>
-                <td className="num col-precio muted">{money(i.unit_price)}</td>
-                <td className="num strong">{money(i.subtotal)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        <div className="venta-total">
-          <span>Total</span>
-          <strong>{money(p.total)}</strong>
-        </div>
-        {p.notas && <p className="small">Observaciones: {p.notas}</p>}
-        <div className="row-actions venta-acciones">
-          <button className="btn outline" onClick={onPrint} title="En el diálogo de impresión elegí «Guardar como PDF»">
+        <Datos>
+          <Dato label="Fecha">{day(p.fecha)}</Dato>
+          <Dato label="Válido hasta">{day(p.vence_el)}</Dato>
+          <Dato label="Hecho por">{p.user_name}</Dato>
+          <Dato label="Cliente" className="col-span-full">
+            {p.cliente_nombre}
+            {p.cliente_direccion && <span className="font-normal text-muted-foreground"> · {p.cliente_direccion}</span>}
+            {p.cliente_telefono && <span className="font-normal text-muted-foreground"> · {p.cliente_telefono}</span>}
+          </Dato>
+        </Datos>
+        <ItemsTabla items={p.items} />
+        <TotalBox total={p.total} />
+        {p.notas && <p className="mt-3 text-xs">Observaciones: {p.notas}</p>}
+        <div className="mt-3 flex flex-wrap gap-2">
+          <Button variant="outline" onClick={onPrint} title="En el diálogo de impresión elegí «Guardar como PDF»">
             Imprimir / PDF
-          </button>
-          {convertible && (
-            <button className="btn primary" onClick={convertir}>
-              Convertir en venta
-            </button>
-          )}
+          </Button>
+          {convertible && <Button onClick={convertir}>Convertir en venta</Button>}
           {user.role === 'admin' && convertible && (
-            <button className="btn danger push-end" onClick={anular}>
+            <Button variant="destructive" className="sm:ml-auto" onClick={anular}>
               Anular
-            </button>
+            </Button>
           )}
         </div>
-        <p className="small muted">
+        <p className="mt-3 text-xs text-muted-foreground">
           Presupuesto N° {numeroPresupuesto(p.numero)} de {MODULES[module].name}. Para guardarlo como PDF, en el diálogo
           de impresión elegí «Guardar como PDF».
         </p>

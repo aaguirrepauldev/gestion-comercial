@@ -14,5 +14,5 @@ export default function ClientesRedirect() {
     const module = user.modules.includes(last) ? last : user.modules[0];
     router.replace(module ? `/${module}/clientes` : '/');
   }, [user, router]);
-  return <p className="muted">Cargando…</p>;
+  return <p className="text-muted-foreground">Cargando…</p>;
 }

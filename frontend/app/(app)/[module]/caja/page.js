@@ -9,6 +9,16 @@ import { useLoad } from '@/lib/useLoad';
 import Modal from '@/components/Modal';
 import { useDialog } from '@/components/ConfirmDialog';
 import SalesTable from '@/components/SalesTable';
+import PageHeader from '@/components/PageHeader';
+import Seccion from '@/components/Seccion';
+import Aviso from '@/components/Aviso';
+import { Campo, FormActions, Subtitulo } from '@/components/Campo';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { cn } from '@/lib/utils';
 
 export default function CajaPage() {
   const { module } = useParams();
@@ -21,63 +31,66 @@ export default function CajaPage() {
     history.reload();
   };
 
-  if (current.loading && !current.data) return <p className="muted">Cargando…</p>;
+  if (current.loading && !current.data) return <p className="text-muted-foreground">Cargando…</p>;
 
   return (
     <>
-      <header className="page-header">
-        <h1>Caja</h1>
-      </header>
+      <PageHeader title="Caja" />
 
-      {current.error && <div className="alert error">{current.error.message}</div>}
+      {current.error && <Aviso tone="error" className="mb-4">{current.error.message}</Aviso>}
       {current.data ? (
         <OpenSession module={module} session={current.data} onChange={refresh} />
       ) : (
         <OpenForm module={module} onOpened={refresh} />
       )}
 
-      <section className="card">
-        <h2>Cierres anteriores</h2>
+      <Seccion title="Cierres anteriores">
         {history.data?.length === 0 ? (
-          <p className="muted">Todavía no hay cajas cerradas.</p>
+          <p className="text-muted-foreground">Todavía no hay cajas cerradas.</p>
         ) : (
-          <table className="hover">
-            <thead>
-              <tr>
-                <th>#</th>
-                <th>Apertura</th>
-                <th>Cierre</th>
-                <th>Cerró</th>
-                <th className="num">Ventas</th>
-                <th className="num">Esperado</th>
-                <th className="num">Contado</th>
-                <th className="num">Diferencia</th>
-              </tr>
-            </thead>
-            <tbody>
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>#</TableHead>
+                <TableHead>Apertura</TableHead>
+                <TableHead>Cierre</TableHead>
+                <TableHead>Cerró</TableHead>
+                <TableHead className="text-right">Ventas</TableHead>
+                <TableHead className="text-right">Esperado</TableHead>
+                <TableHead className="text-right">Contado</TableHead>
+                <TableHead className="text-right">Diferencia</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
               {(history.data ?? []).map((s) => (
-                <tr key={s.id} onClick={async () => setDetail(await moduleApi(module, `/cash/${s.id}`))}>
-                  <td>{s.numero}</td>
-                  <td>{dateTime(s.opened_at)}</td>
-                  <td>{dateTime(s.closed_at)}</td>
-                  <td>{s.closed_by_name}</td>
-                  <td className="num">{money(s.sales_total)}</td>
-                  <td className="num">{money(s.expected_cash)}</td>
-                  <td className="num">{money(s.counted_cash)}</td>
-                  <td className={`num ${diffClass(s.difference)}`}>{money(s.difference)}</td>
-                </tr>
+                <TableRow
+                  key={s.id}
+                  className="cursor-pointer"
+                  onClick={async () => setDetail(await moduleApi(module, `/cash/${s.id}`))}
+                >
+                  <TableCell>{s.numero}</TableCell>
+                  <TableCell>{dateTime(s.opened_at)}</TableCell>
+                  <TableCell>{dateTime(s.closed_at)}</TableCell>
+                  <TableCell>{s.closed_by_name}</TableCell>
+                  <TableCell className="text-right tabular-nums">{money(s.sales_total)}</TableCell>
+                  <TableCell className="text-right tabular-nums">{money(s.expected_cash)}</TableCell>
+                  <TableCell className="text-right tabular-nums">{money(s.counted_cash)}</TableCell>
+                  <TableCell className={cn('text-right tabular-nums', diffClass(s.difference))}>
+                    {money(s.difference)}
+                  </TableCell>
+                </TableRow>
               ))}
-            </tbody>
-          </table>
+            </TableBody>
+          </Table>
         )}
-      </section>
+      </Seccion>
 
       {detail && <SessionDetail module={module} session={detail} onClose={() => setDetail(null)} />}
     </>
   );
 }
 
-const diffClass = (d) => (d === 0 ? 'ok' : d < 0 ? 'danger' : 'warn');
+const diffClass = (d) => (d === 0 ? 'text-ok' : d < 0 ? 'text-destructive' : 'text-warn');
 
 function OpenForm({ module, onOpened }) {
   const [amount, setAmount] = useState('');
@@ -95,87 +108,90 @@ function OpenForm({ module, onOpened }) {
   }
 
   return (
-    <section className="card narrow">
-      <h2>La caja está cerrada</h2>
-      <p className="muted">Ingresá el efectivo con el que se inicia el turno (cambio).</p>
-      <form className="inline-form" onSubmit={submit}>
-        <input
+    <Seccion
+      title="La caja está cerrada"
+      description="Ingresá el efectivo con el que se inicia el turno (cambio)."
+      className="max-w-[480px]"
+    >
+      <form className="flex gap-2" onSubmit={submit}>
+        <Input
           type="number"
           step="0.01"
           min="0"
           placeholder="Monto inicial"
+          aria-label="Monto inicial"
           value={amount}
           onChange={(e) => setAmount(e.target.value)}
           autoFocus
         />
-        <button className="btn primary">Abrir caja</button>
+        <Button>Abrir caja</Button>
       </form>
-      {error && <div className="alert error">{error}</div>}
-    </section>
+      {error && <Aviso tone="error">{error}</Aviso>}
+    </Seccion>
+  );
+}
+
+// Fila del resumen de caja: concepto a la izquierda, importe a la derecha.
+function Fila({ total = false, className, children, value }) {
+  return (
+    <div
+      className={cn(
+        'flex justify-between gap-3 py-1.5',
+        total ? 'mt-1 border-t border-foreground font-bold' : 'border-b border-dashed',
+        className
+      )}
+    >
+      <span>{children}</span>
+      <span className="tabular-nums">{value}</span>
+    </div>
   );
 }
 
 function Summary({ session }) {
   return (
-    <div className="summary">
-      <div className="summary-row">
-        <span>Monto inicial</span>
-        <span>{money(session.opening_amount)}</span>
-      </div>
-      <div className="summary-row">
-        <span>+ Ventas en efectivo</span>
-        <span>{money(session.cash_sales)}</span>
-      </div>
-      <div className="summary-row">
-        <span>+ Ingresos manuales</span>
-        <span>{money(session.ingresos)}</span>
-      </div>
-      <div className="summary-row">
-        <span>− Egresos / retiros</span>
-        <span>{money(session.egresos)}</span>
-      </div>
-      <div className="summary-row total">
-        <span>Efectivo esperado</span>
-        <span>{money(session.expected_cash)}</span>
-      </div>
+    <div>
+      <Fila value={money(session.opening_amount)}>Monto inicial</Fila>
+      <Fila value={money(session.cash_sales)}>+ Ventas en efectivo</Fila>
+      <Fila value={money(session.ingresos)}>+ Ingresos manuales</Fila>
+      <Fila value={money(session.egresos)}>− Egresos / retiros</Fila>
+      <Fila total value={money(session.expected_cash)}>
+        Efectivo esperado
+      </Fila>
 
-      <h3>Cobrado por medio de pago</h3>
-      {session.sales_by_method.length === 0 && <p className="muted small">Sin ventas.</p>}
+      <Subtitulo>Cobrado por medio de pago</Subtitulo>
+      {session.sales_by_method.length === 0 && <p className="text-xs text-muted-foreground">Sin ventas.</p>}
       {session.sales_by_method.map((m) => (
-        <div className="summary-row" key={m.payment_method}>
-          <span>
-            {PAYMENT_METHODS[m.payment_method]} <span className="muted small">({m.count})</span>
-          </span>
-          <span>{money(m.total)}</span>
-        </div>
+        <Fila key={m.payment_method} value={money(m.total)}>
+          {PAYMENT_METHODS[m.payment_method]} <span className="text-xs text-muted-foreground">({m.count})</span>
+        </Fila>
       ))}
-      <div className="summary-row total">
-        <span>Total cobrado ({session.sales_count} ventas)</span>
-        <span>{money(session.sales_total)}</span>
+      <Fila total value={money(session.sales_total)}>
+        Total cobrado ({session.sales_count} ventas)
+      </Fila>
+      <div className="mt-2 flex flex-col gap-1 text-xs">
+        {session.cobros_anteriores?.count > 0 && (
+          <p className="text-muted-foreground">
+            Incluye {session.cobros_anteriores.count} cobro(s) de ventas pendientes de otras cajas por{' '}
+            {money(session.cobros_anteriores.total)}.
+          </p>
+        )}
+        {session.pendientes?.count > 0 && (
+          <p className="text-warn">
+            {session.pendientes.count} venta(s) quedaron pendientes de pago por {money(session.pendientes.total)} (no
+            suman hasta que se cobren).
+          </p>
+        )}
+        {session.cancelled_count > 0 && (
+          <p className="text-muted-foreground">{session.cancelled_count} venta(s) anulada(s)</p>
+        )}
       </div>
-      {session.cobros_anteriores?.count > 0 && (
-        <p className="small muted">
-          Incluye {session.cobros_anteriores.count} cobro(s) de ventas pendientes de otras cajas por{' '}
-          {money(session.cobros_anteriores.total)}.
-        </p>
-      )}
-      {session.pendientes?.count > 0 && (
-        <p className="small warn">
-          {session.pendientes.count} venta(s) quedaron pendientes de pago por {money(session.pendientes.total)} (no suman
-          hasta que se cobren).
-        </p>
-      )}
-      {session.cancelled_count > 0 && <p className="small muted">{session.cancelled_count} venta(s) anulada(s)</p>}
       {session.transfers_by_account?.length > 0 && (
         <>
-          <h3>Transferencias por cuenta</h3>
+          <Subtitulo>Transferencias por cuenta</Subtitulo>
           {session.transfers_by_account.map((t) => (
-            <div className="summary-row" key={`${t.cuenta_id}-${t.cuenta_nombre}`}>
-              <span>
-                {t.cuenta_nombre} <span className="muted small">({t.count})</span>
-              </span>
-              <span>{money(t.total)}</span>
-            </div>
+            <Fila key={`${t.cuenta_id}-${t.cuenta_nombre}`} value={money(t.total)}>
+              {t.cuenta_nombre} <span className="text-xs text-muted-foreground">({t.count})</span>
+            </Fila>
           ))}
         </>
       )}
@@ -184,23 +200,23 @@ function Summary({ session }) {
 }
 
 function MovementsTable({ movements }) {
-  if (movements.length === 0) return <p className="muted small">Sin movimientos manuales.</p>;
+  if (movements.length === 0) return <p className="text-xs text-muted-foreground">Sin movimientos manuales.</p>;
   return (
-    <table>
-      <tbody>
+    <Table>
+      <TableBody>
         {movements.map((m) => (
-          <tr key={m.id}>
-            <td>{dateTime(m.created_at)}</td>
-            <td>{m.description}</td>
-            <td className="muted">{m.user_name}</td>
-            <td className={`num ${m.type === 'egreso' ? 'danger' : 'ok'}`}>
+          <TableRow key={m.id}>
+            <TableCell>{dateTime(m.created_at)}</TableCell>
+            <TableCell className="whitespace-normal">{m.description}</TableCell>
+            <TableCell className="text-muted-foreground">{m.user_name}</TableCell>
+            <TableCell className={cn('text-right tabular-nums', m.type === 'egreso' ? 'text-destructive' : 'text-ok')}>
               {m.type === 'egreso' ? '−' : '+'}
               {money(m.amount)}
-            </td>
-          </tr>
+            </TableCell>
+          </TableRow>
         ))}
-      </tbody>
-    </table>
+      </TableBody>
+    </Table>
   );
 }
 
@@ -242,31 +258,32 @@ function OpenSession({ module, session, onChange }) {
   };
 
   return (
-    <section className="grid-2">
-      <div className="card">
-        <h2>
-          Caja #{session.numero} <span className="badge ok">abierta</span>
-        </h2>
-        <p className="muted small">
-          Abierta por {session.opened_by_name} el {dateTime(session.opened_at)}
-        </p>
+    <section className="grid grid-cols-1 items-start gap-x-[18px] min-[1101px]:grid-cols-2">
+      <Seccion
+        title={
+          <span className="flex items-center gap-2">
+            Caja #{session.numero}
+            <Badge variant="secondary" className="bg-green-100 text-ok">
+              abierta
+            </Badge>
+          </span>
+        }
+        description={`Abierta por ${session.opened_by_name} el ${dateTime(session.opened_at)}`}
+      >
         <Summary session={session} />
-      </div>
+      </Seccion>
 
       <div>
-        <div className="card">
-          <h2>Ingreso / retiro de efectivo</h2>
-          <form className="form-grid" onSubmit={addMovement}>
-            <label>
-              Tipo
-              <select value={mov.type} onChange={(e) => setMov({ ...mov, type: e.target.value })}>
-                <option value="egreso">Egreso (pago, retiro)</option>
-                <option value="ingreso">Ingreso (aporte de cambio)</option>
-              </select>
-            </label>
-            <label>
-              Monto
-              <input
+        <Seccion title="Ingreso / retiro de efectivo">
+          <form className="grid grid-cols-1 gap-3 sm:grid-cols-2" onSubmit={addMovement}>
+            <Campo label="Tipo">
+              <NativeSelect value={mov.type} onChange={(e) => setMov({ ...mov, type: e.target.value })}>
+                <NativeSelectOption value="egreso">Egreso (pago, retiro)</NativeSelectOption>
+                <NativeSelectOption value="ingreso">Ingreso (aporte de cambio)</NativeSelectOption>
+              </NativeSelect>
+            </Campo>
+            <Campo label="Monto">
+              <Input
                 type="number"
                 step="0.01"
                 min="0.01"
@@ -274,29 +291,26 @@ function OpenSession({ module, session, onChange }) {
                 onChange={(e) => setMov({ ...mov, amount: e.target.value })}
                 required
               />
-            </label>
-            <label className="span-2">
-              Descripción
-              <input
+            </Campo>
+            <Campo label="Descripción" className="sm:col-span-2">
+              <Input
                 value={mov.description}
                 onChange={(e) => setMov({ ...mov, description: e.target.value })}
                 placeholder="Ej: pago a proveedor"
                 required
               />
-            </label>
-            <div className="span-2 form-actions">
-              <button className="btn outline">Registrar</button>
-            </div>
+            </Campo>
+            <FormActions className="sm:col-span-2">
+              <Button variant="outline">Registrar</Button>
+            </FormActions>
           </form>
           <MovementsTable movements={session.movements} />
-        </div>
+        </Seccion>
 
-        <div className="card">
-          <h2>Cerrar caja</h2>
-          <form className="form-grid" onSubmit={closeSession}>
-            <label>
-              Efectivo contado
-              <input
+        <Seccion title="Cerrar caja">
+          <form className="grid grid-cols-1 gap-3 sm:grid-cols-2" onSubmit={closeSession}>
+            <Campo label="Efectivo contado">
+              <Input
                 type="number"
                 step="0.01"
                 min="0"
@@ -304,23 +318,27 @@ function OpenSession({ module, session, onChange }) {
                 onChange={(e) => setClose({ ...close, counted_cash: e.target.value })}
                 required
               />
-            </label>
-            <div className="diff-box">
-              <span className="muted small">Diferencia</span>
-              <strong className={diff === null ? 'muted' : diffClass(Math.round(diff * 100) / 100)}>
+            </Campo>
+            <div className="flex flex-col justify-center gap-1">
+              <span className="text-xs text-muted-foreground">Diferencia</span>
+              <strong
+                className={cn(
+                  'text-xl tabular-nums',
+                  diff === null ? 'text-muted-foreground' : diffClass(Math.round(diff * 100) / 100)
+                )}
+              >
                 {diff === null ? '—' : money(diff)}
               </strong>
             </div>
-            <label className="span-2">
-              Observaciones
-              <input value={close.notes} onChange={(e) => setClose({ ...close, notes: e.target.value })} />
-            </label>
-            <div className="span-2 form-actions">
-              <button className="btn danger">Cerrar caja</button>
-            </div>
+            <Campo label="Observaciones" className="sm:col-span-2">
+              <Input value={close.notes} onChange={(e) => setClose({ ...close, notes: e.target.value })} />
+            </Campo>
+            <FormActions className="sm:col-span-2">
+              <Button variant="destructive">Cerrar caja</Button>
+            </FormActions>
           </form>
-        </div>
-        {error && <div className="alert error">{error}</div>}
+        </Seccion>
+        {error && <Aviso tone="error" className="mb-4">{error}</Aviso>}
       </div>
     </section>
   );
@@ -329,29 +347,26 @@ function OpenSession({ module, session, onChange }) {
 function SessionDetail({ module, session, onClose }) {
   const sales = useLoad(() => moduleApi(module, `/sales?session_id=${session.id}`), [module, session.id]);
   return (
-    <Modal title={`Caja #${session.numero}`} onClose={onClose} wide>
-      <p className="muted small">
-        Abierta por {session.opened_by_name} ({dateTime(session.opened_at)}) · Cerrada por {session.closed_by_name} (
-        {dateTime(session.closed_at)})
-      </p>
-      <div className="grid-2">
+    <Modal
+      title={`Caja #${session.numero}`}
+      description={`Abierta por ${session.opened_by_name} (${dateTime(session.opened_at)}) · Cerrada por ${session.closed_by_name} (${dateTime(session.closed_at)})`}
+      onClose={onClose}
+      wide
+    >
+      <div className="grid grid-cols-1 items-start gap-[18px] min-[1101px]:grid-cols-2">
         <div>
           <Summary session={session} />
-          <div className="summary-row">
-            <span>Efectivo contado</span>
-            <span>{money(session.counted_cash)}</span>
-          </div>
-          <div className={`summary-row total ${diffClass(session.difference)}`}>
-            <span>Diferencia</span>
-            <span>{money(session.difference)}</span>
-          </div>
-          {session.notes && <p className="small">Obs.: {session.notes}</p>}
+          <Fila value={money(session.counted_cash)}>Efectivo contado</Fila>
+          <Fila total value={money(session.difference)} className={diffClass(session.difference)}>
+            Diferencia
+          </Fila>
+          {session.notes && <p className="mt-2 text-xs">Obs.: {session.notes}</p>}
         </div>
-        <div>
-          <h3>Movimientos de efectivo</h3>
+        <div className="min-w-0">
+          <Subtitulo className="mt-0">Movimientos de efectivo</Subtitulo>
           <MovementsTable movements={session.movements} />
-          <h3>Ventas</h3>
-          <SalesTable sales={sales.data ?? []} onSelect={() => {}} />
+          <Subtitulo>Ventas</Subtitulo>
+          <SalesTable sales={sales.data ?? []} />
         </div>
       </div>
     </Modal>

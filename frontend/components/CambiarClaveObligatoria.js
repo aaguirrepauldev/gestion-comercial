@@ -3,6 +3,10 @@
 import { useState } from 'react';
 import { useAuth } from '@/lib/auth';
 import PasswordInput from '@/components/PasswordInput';
+import TarjetaCentrada from '@/components/TarjetaCentrada';
+import Aviso from '@/components/Aviso';
+import { Campo } from '@/components/Campo';
+import { Button } from '@/components/ui/button';
 
 // Pantalla que aparece al entrar con una contraseña blanqueada por el administrador de la plataforma.
 export default function CambiarClaveObligatoria() {
@@ -26,32 +30,27 @@ export default function CambiarClaveObligatoria() {
   }
 
   return (
-    <div className="center-screen">
-      <form className="card login-card" onSubmit={submit}>
-        <h1>Elegí una contraseña nueva</h1>
-        <p className="muted">
-          Hola {user.name}, entraste con una contraseña temporal. Para seguir, elegí una nueva que solo sepas vos.
-        </p>
-        <label>
-          Contraseña temporal
-          <PasswordInput value={form.actual} onChange={set('actual')} required autoFocus />
-        </label>
-        <label>
-          Contraseña nueva
-          <PasswordInput value={form.nueva} onChange={set('nueva')} required minLength={8} />
-        </label>
-        <label>
-          Repetir contraseña nueva
-          <PasswordInput value={form.repetir} onChange={set('repetir')} required minLength={8} />
-        </label>
-        {error && <div className="alert error">{error}</div>}
-        <button className="btn primary block" disabled={busy}>
-          {busy ? 'Guardando…' : 'Guardar y entrar'}
-        </button>
-        <button type="button" className="btn ghost block" onClick={logout}>
-          Salir
-        </button>
-      </form>
-    </div>
+    <TarjetaCentrada
+      title="Elegí una contraseña nueva"
+      subtitle={`Hola ${user.name}, entraste con una contraseña temporal. Para seguir, elegí una nueva que solo sepas vos.`}
+      onSubmit={submit}
+    >
+      <Campo label="Contraseña temporal">
+        <PasswordInput value={form.actual} onChange={set('actual')} required autoFocus />
+      </Campo>
+      <Campo label="Contraseña nueva">
+        <PasswordInput value={form.nueva} onChange={set('nueva')} required minLength={8} />
+      </Campo>
+      <Campo label="Repetir contraseña nueva">
+        <PasswordInput value={form.repetir} onChange={set('repetir')} required minLength={8} />
+      </Campo>
+      {error && <Aviso tone="error">{error}</Aviso>}
+      <Button className="w-full" disabled={busy}>
+        {busy ? 'Guardando…' : 'Guardar y entrar'}
+      </Button>
+      <Button type="button" variant="ghost" className="w-full" onClick={logout}>
+        Salir
+      </Button>
+    </TarjetaCentrada>
   );
 }

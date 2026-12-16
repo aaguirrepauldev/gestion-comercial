@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { api, moduleApi } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
-import { MODULES, PAYMENT_METHODS } from '@/lib/constants';
+import { PAYMENT_METHODS } from '@/lib/constants';
 import { money, qty } from '@/lib/format';
 import { useLoad } from '@/lib/useLoad';
 import { loadTicket, saveTicket, ticketKey } from '@/lib/ticket';
@@ -21,17 +21,17 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Table, TableBody, TableCell, TableRow } from '@/components/ui/table';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { cn } from '@/lib/utils';
-import { useConfirmar } from '@/components/ventas/useConfirmar';
-import VentasHoyTable from '@/components/ventas/VentasHoyTable';
-import MorosidadTable from '@/components/ventas/MorosidadTable';
+import { useDialog } from '@/components/ConfirmDialog';
+import SalesTable from '@/components/SalesTable';
+import { TONOS } from '@/components/Aviso';
+import MorosidadTable from '@/components/MorosidadTable';
 import Receipt from '@/components/Receipt';
 import ClientePicker from '@/components/ClientePicker';
-import CambiarMedioPago from '@/components/CambiarMedioPago';
+import CambiarMedioPago, { SEG_ON } from '@/components/CambiarMedioPago';
 import VentaDetalle from '@/components/VentaDetalle';
 
 export default function VentasPage() {
-  // Esta pantalla usa shadcn/ui: las confirmaciones van con su AlertDialog (ver useConfirmar).
-  const [confirmar, dialogoConfirmar] = useConfirmar();
+  const { confirm: confirmar } = useDialog();
   const { module } = useParams();
   const { user } = useAuth();
   const products = useLoad(() => moduleApi(module, '/products'), [module]);
@@ -282,9 +282,6 @@ export default function VentasPage() {
     setDetail(null);
   };
 
-  // Los diálogos y menús de shadcn se abren fuera de la pantalla (en un portal): se les pasa el color del rubro.
-  const colorRubro = { '--accent': MODULES[module]?.accent };
-
   const cashClosed = cash.data === null && !cash.loading;
   // El admin cambia el medio de pago de cualquier venta. Un vendedor con el permiso, solo de las suyas
   // y mientras la caja de esa venta siga abierta (el servidor valida lo mismo).
@@ -507,7 +504,7 @@ export default function VentasPage() {
                   <SelectTrigger id="cuenta-transferencia" className="w-full">
                     <SelectValue placeholder="Elegí la cuenta…" />
                   </SelectTrigger>
-                  <SelectContent position="popper" style={colorRubro}>
+                  <SelectContent position="popper">
                     {cuentasActivas.map((c) => (
                       <SelectItem key={c.id} value={String(c.id)}>
                         {c.nombre}
@@ -585,7 +582,7 @@ export default function VentasPage() {
 
       <Card className="mt-[18px] gap-3 p-[18px]">
         <CardTitle className="text-base">Ventas de hoy</CardTitle>
-        <VentasHoyTable sales={sales.data ?? []} onSelect={openSale} />
+        <SalesTable sales={sales.data ?? []} onSelect={openSale} />
       </Card>
 
       <Card className="mt-[18px] gap-3 p-[18px]">
@@ -613,11 +610,10 @@ export default function VentasPage() {
         }}
       >
         {detail && (
-          <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-[560px]" style={colorRubro}>
+          <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-[560px]">
             <DialogHeader>
               <DialogTitle>Venta #{detail.numero}</DialogTitle>
             </DialogHeader>
-            {/* VentaDetalle y CambiarMedioPago se comparten con el histórico: siguen con el CSS de siempre. */}
             <div>
               <VentaDetalle sale={detail} conFecha={detail.created_at.slice(0, 10) !== hoy}>
                 <div className="mt-3 flex flex-wrap gap-2">
@@ -688,19 +684,7 @@ export default function VentasPage() {
         )}
       </Dialog>
 
-      {dialogoConfirmar}
-
       {printing && <Receipt module={module} sale={printing} onDone={stopPrinting} />}
     </>
   );
 }
-
-// Colores de los avisos, los mismos que usaba el CSS de siempre (.alert.ok / .warn / .error).
-const TONOS = {
-  ok: 'border-green-200 bg-green-50 text-ok',
-  warn: 'border-amber-200 bg-amber-50 text-warn',
-  error: 'border-red-200 bg-red-50 text-destructive',
-};
-
-// Botón elegido de un ToggleGroup con el color del rubro (por defecto shadcn lo pinta en gris).
-const SEG_ON = 'data-[state=on]:border-primary data-[state=on]:bg-primary data-[state=on]:text-primary-foreground';

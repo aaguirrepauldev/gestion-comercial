@@ -5,20 +5,32 @@ import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { api, moduleApi } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
-import { PAYMENT_METHODS } from '@/lib/constants';
+import { MODULES, PAYMENT_METHODS } from '@/lib/constants';
 import { money, qty } from '@/lib/format';
 import { useLoad } from '@/lib/useLoad';
 import { loadTicket, saveTicket, ticketKey } from '@/lib/ticket';
-import Modal from '@/components/Modal';
-import { useDialog } from '@/components/ConfirmDialog';
+import { XIcon } from 'lucide-react';
+import { Alert } from '@/components/ui/alert';
+import { Button } from '@/components/ui/button';
+import { Card, CardAction, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Table, TableBody, TableCell, TableRow } from '@/components/ui/table';
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
+import { cn } from '@/lib/utils';
+import { useConfirmar } from '@/components/ventas/useConfirmar';
+import VentasHoyTable from '@/components/ventas/VentasHoyTable';
 import Receipt from '@/components/Receipt';
 import ClientePicker from '@/components/ClientePicker';
-import SalesTable from '@/components/SalesTable';
 import CambiarMedioPago from '@/components/CambiarMedioPago';
 import VentaDetalle from '@/components/VentaDetalle';
 
 export default function VentasPage() {
-  const dialog = useDialog();
+  // Esta pantalla usa shadcn/ui: las confirmaciones van con su AlertDialog (ver useConfirmar).
+  const [confirmar, dialogoConfirmar] = useConfirmar();
   const { module } = useParams();
   const { user } = useAuth();
   const products = useLoad(() => moduleApi(module, '/products'), [module]);
@@ -40,6 +52,7 @@ export default function VentasPage() {
   const [messageHover, setMessageHover] = useState(false);
   const [busy, setBusy] = useState(false);
   const [detail, setDetail] = useState(null);
+  const [detailError, setDetailError] = useState(null); // error al anular, se muestra dentro del detalle
   const [editingPayment, setEditingPayment] = useState(false); // formulario para cambiar el medio de pago abierto
   const qtyInputs = useRef(new Map()); // product_id -> input de cantidad del ticket
   const [focusId, setFocusId] = useState(null);
@@ -174,7 +187,7 @@ export default function VentasPage() {
   const removeLine = (id) => setCart((c) => c.filter((l) => l.product.id !== id));
 
   async function clearCart() {
-    const ok = await dialog.confirm({
+    const ok = await confirmar({
       title: '¿Vaciar el ticket?',
       message: 'Se sacan todos los productos del ticket en curso.',
       confirmLabel: 'Vaciar',
@@ -228,27 +241,32 @@ export default function VentasPage() {
   }
 
   async function cancelSale(sale) {
-    const ok = await dialog.confirm({
+    const ok = await confirmar({
       title: `¿Anular la venta #${sale.numero}?`,
       message: `Se anula la venta por ${money(sale.total)} y se repone el stock.`,
       confirmLabel: 'Anular venta',
       danger: true,
     });
     if (!ok) return;
+    setDetailError(null);
     try {
       await moduleApi(module, `/sales/${sale.id}/cancel`, { method: 'POST' });
       setDetail(null);
       sales.reload();
       products.reload();
     } catch (err) {
-      dialog.alert({ title: 'No se pudo anular la venta', message: err.message, danger: true });
+      setDetailError(`No se pudo anular la venta: ${err.message}`);
     }
   }
 
   const openSale = async (s) => {
     setEditingPayment(false);
+    setDetailError(null);
     setDetail(await moduleApi(module, `/sales/${s.id}`));
   };
+
+  // Los diálogos y menús de shadcn se abren fuera de la pantalla (en un portal): se les pasa el color del rubro.
+  const colorRubro = { '--accent': MODULES[module]?.accent };
 
   const cashClosed = cash.data === null && !cash.loading;
   // El admin cambia el medio de pago de cualquier venta. Un vendedor con el permiso, solo de las suyas
@@ -262,274 +280,350 @@ export default function VentasPage() {
 
   return (
     <>
-      <header className="page-header">
-        <h1>Ventas</h1>
+      <header className="mb-[18px] flex items-center justify-between">
+        <h1 className="text-[22px] font-bold">Ventas</h1>
       </header>
 
       {cashClosed && (
-        <div className="alert warn">
-          La caja está cerrada. <Link href={`/${module}/caja`}>Abrí la caja</Link> para poder vender.
-        </div>
+        <Alert className={cn('mb-4', TONOS.warn)}>
+          <span className="col-span-2">
+            La caja está cerrada.{' '}
+            <Link href={`/${module}/caja`} className="font-medium underline underline-offset-4">
+              Abrí la caja
+            </Link>{' '}
+            para poder vender.
+          </span>
+        </Alert>
       )}
 
-      <section className="pos">
-        <div className="card">
-          <input
-            className="search"
+      <section className="grid grid-cols-[minmax(0,1fr)] items-start gap-[18px] min-[1101px]:grid-cols-[minmax(0,1fr)_480px]">
+        <Card className="gap-0 p-[18px]">
+          <Input
             placeholder="Buscar por nombre o código…"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             autoFocus
           />
-          <div className="product-grid">
+          <div className="mt-3.5 grid max-h-[560px] grid-cols-[repeat(auto-fill,minmax(170px,1fr))] gap-2.5 overflow-y-auto p-0.5">
             {filtered.map((p) => (
-              <button
+              <Button
                 key={p.id}
-                className="product-tile"
+                variant="outline"
+                className="h-auto flex-col items-start gap-1 p-2.5 text-left whitespace-normal hover:border-primary hover:bg-background hover:ring-1 hover:ring-primary disabled:opacity-45"
                 onClick={() => addToCart(p)}
                 disabled={cashClosed}
               >
-                <span className="name">{p.name}</span>
-                <span className="price">
+                <span className="min-h-[2.6em] font-semibold">{p.name}</span>
+                <span className="font-bold text-primary">
                   {money(p.price)}
                   {p.unit === 'kg' ? ' /kg' : ''}
                 </span>
                 {p.track_stock ? (
-                  <span className={`small ${p.stock <= p.min_stock ? 'danger' : 'muted'}`}>
+                  <span
+                    className={cn(
+                      'text-xs font-normal',
+                      p.stock <= p.min_stock ? 'text-destructive' : 'text-muted-foreground'
+                    )}
+                  >
                     Stock: {qty(p.stock, p.unit)}
                   </span>
                 ) : (
-                  <span className="small muted">Sin control de stock</span>
+                  <span className="text-xs font-normal text-muted-foreground">Sin control de stock</span>
                 )}
-              </button>
+              </Button>
             ))}
-            {filtered.length === 0 && <p className="muted">Sin resultados.</p>}
+            {filtered.length === 0 && <p className="text-sm text-muted-foreground">Sin resultados.</p>}
           </div>
-        </div>
+        </Card>
 
-        <div className="card cart">
-          <div className="cart-header">
-            <h2>Ticket</h2>
+        <Card className="gap-3 p-[18px] min-[1101px]:sticky min-[1101px]:top-6">
+          <CardHeader className="px-0">
+            <CardTitle className="text-base">Ticket</CardTitle>
             {cart.length > 0 && (
-              <button className="btn ghost small" onClick={clearCart}>
-                Vaciar
-              </button>
+              <CardAction>
+                <Button variant="ghost" size="sm" onClick={clearCart}>
+                  Vaciar
+                </Button>
+              </CardAction>
             )}
-          </div>
-          {presupuesto && (
-            <div className="alert warn alert-row">
-              <span className="alert-text">
-                Desde el presupuesto #{presupuesto.numero}
-                {presupuesto.vigente ? ', con sus precios.' : ': está vencido, se cobra a precios actuales.'}
-              </span>
-              <button className="alert-close" aria-label="Quitar el presupuesto" title="Quitar el presupuesto" onClick={quitarPresupuesto}>
-                ✕
-              </button>
-            </div>
-          )}
-          <div className="cart-items">
-            {lines.length === 0 ? (
-              <p className="muted">Seleccioná productos para agregarlos.</p>
-            ) : (
-              <table>
-                <tbody>
-                  {lines.map((l) => (
-                    <tr key={l.product.id}>
-                      <td>
-                        {l.product.name}
-                        <div className="small muted">
-                          {money(l.price)}
-                          {l.product.unit === 'kg' ? ' /kg' : ''}
-                          {l.precio !== undefined && l.precio !== l.product.price && ' · precio del presupuesto'}
-                        </div>
-                      </td>
-                      <td className="qty-cell">
-                        <div className="qty-field">
-                          <input
-                            className="qty-input"
-                            ref={(el) => (el ? qtyInputs.current.set(l.product.id, el) : qtyInputs.current.delete(l.product.id))}
-                            placeholder={l.product.unit === 'kg' ? (l.mode === '$' ? 'Importe' : 'Gramos') : ''}
-                            inputMode="decimal"
-                            value={l.qty}
-                            onChange={(e) => updateQty(l.product.id, e.target.value)}
-                          />
-                          {l.product.unit === 'kg' ? (
-                            <span className="seg" role="group" aria-label="Cargar por peso o por importe">
-                              {[
-                                ['g', 'Por peso (gramos)'],
-                                ['$', 'Por importe ($)'],
-                              ].map(([m, title]) => {
-                                const on = (l.mode === '$' ? '$' : 'g') === m;
-                                return (
-                                  <button
-                                    key={m}
-                                    type="button"
-                                    title={title}
-                                    aria-pressed={on}
-                                    className={on ? 'on' : ''}
-                                    onClick={() => !on && setMode(l.product.id, m)}
-                                  >
-                                    {m}
-                                  </button>
-                                );
-                              })}
-                            </span>
-                          ) : (
-                            <span className="small muted">u.</span>
+          </CardHeader>
+
+          <CardContent className="flex flex-col gap-3 px-0">
+            {presupuesto && (
+              <Alert className={cn('flex items-center justify-between gap-2', TONOS.warn)}>
+                <span>
+                  Desde el presupuesto #{presupuesto.numero}
+                  {presupuesto.vigente ? ', con sus precios.' : ': está vencido, se cobra a precios actuales.'}
+                </span>
+                <Button
+                  variant="ghost"
+                  size="icon-xs"
+                  aria-label="Quitar el presupuesto"
+                  title="Quitar el presupuesto"
+                  onClick={quitarPresupuesto}
+                >
+                  <XIcon />
+                </Button>
+              </Alert>
+            )}
+
+            <div className="min-h-[260px]">
+              {lines.length === 0 ? (
+                <p className="text-sm text-muted-foreground">Seleccioná productos para agregarlos.</p>
+              ) : (
+                // En el celular las celdas van más juntas para que entren el subtotal y la ✕.
+                <Table className="[&_td]:px-1 sm:[&_td]:px-2">
+                  <TableBody>
+                    {lines.map((l) => (
+                      <TableRow key={l.product.id} className="hover:bg-transparent">
+                        <TableCell className="whitespace-normal">
+                          {l.product.name}
+                          <div className="text-xs text-muted-foreground">
+                            {money(l.price)}
+                            {l.product.unit === 'kg' ? ' /kg' : ''}
+                            {l.precio !== undefined && l.precio !== l.product.price && ' · precio del presupuesto'}
+                          </div>
+                        </TableCell>
+                        <TableCell>
+                          <div className="flex items-center gap-1.5">
+                            <Input
+                              className="h-8 w-14 px-2 text-right sm:w-[72px]"
+                              ref={(el) =>
+                                el ? qtyInputs.current.set(l.product.id, el) : qtyInputs.current.delete(l.product.id)
+                              }
+                              placeholder={l.product.unit === 'kg' ? (l.mode === '$' ? 'Importe' : 'Gramos') : ''}
+                              inputMode="decimal"
+                              value={l.qty}
+                              onChange={(e) => updateQty(l.product.id, e.target.value)}
+                            />
+                            {l.product.unit === 'kg' ? (
+                              <ToggleGroup
+                                type="single"
+                                variant="outline"
+                                size="sm"
+                                aria-label="Cargar por peso o por importe"
+                                value={l.mode === '$' ? '$' : 'g'}
+                                // Radix deja destildar el elegido (llega ''): se ignora, siempre hay uno.
+                                onValueChange={(m) => m && setMode(l.product.id, m)}
+                              >
+                                <ToggleGroupItem value="g" title="Por peso (gramos)" className={cn('px-2.5', SEG_ON)}>
+                                  g
+                                </ToggleGroupItem>
+                                <ToggleGroupItem value="$" title="Por importe ($)" className={cn('px-2.5', SEG_ON)}>
+                                  $
+                                </ToggleGroupItem>
+                              </ToggleGroup>
+                            ) : (
+                              <span className="text-xs text-muted-foreground">u.</span>
+                            )}
+                          </div>
+                          {l.mode === '$' && l.n > 0 && (
+                            <div className="mt-1 text-xs text-muted-foreground">≈ {Math.round(l.n * 1000)} g</div>
                           )}
-                        </div>
-                        {l.mode === '$' && l.n > 0 && (
-                          <div className="small muted">≈ {Math.round(l.n * 1000)} g</div>
-                        )}
-                      </td>
-                      <td className="num">{money(l.subtotal)}</td>
-                      <td>
-                        <button className="btn ghost small" onClick={() => removeLine(l.product.id)}>
-                          ✕
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            )}
-          </div>
-
-          <div className="cart-total">
-            <span>Total</span>
-            <strong>{money(total)}</strong>
-          </div>
-
-          <ClientePicker
-            clientes={clientes.data ?? []}
-            value={cliente}
-            onChange={setCliente}
-            onCreated={clientes.reload}
-            disabled={cashClosed}
-          />
-
-          <div className="payment-methods">
-            {Object.entries(PAYMENT_METHODS).map(([key, label]) => (
-              <button
-                key={key}
-                className={`btn ${payment === key ? 'primary' : 'outline'} small`}
-                onClick={() => setPayment(key)}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-
-          {pideCuenta && (
-            <label className="cuenta-select">
-              Cuenta que recibió la transferencia
-              <select value={cuentaElegida} onChange={(e) => setCuentaId(e.target.value)}>
-                {!unicaCuenta && <option value="">Elegí la cuenta…</option>}
-                {cuentasActivas.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.nombre}
-                    {c.alias ? ` · ${c.alias}` : c.cbu ? ` · …${c.cbu.slice(-4)}` : ''}
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
-          {payment === 'transferencia' && cuentas.data?.length === 0 && user.role === 'admin' && (
-            <p className="small muted">
-              Podés cargar tus alias y CBU en <Link href="/cuentas">Cuentas</Link> para elegir en cuál entró cada
-              transferencia.
-            </p>
-          )}
-
-          {message && (
-            <div
-              className={`alert ${message.type} alert-row`}
-              role={message.type === 'error' ? 'alert' : 'status'}
-              onMouseEnter={() => setMessageHover(true)}
-              onMouseLeave={() => setMessageHover(false)}
-            >
-              <span className="alert-text">{message.text}</span>
-              {message.sale && (
-                <button className="btn outline small" onClick={() => setPrinting(message.sale)}>
-                  Imprimir comprobante
-                </button>
-              )}
-              <button className="alert-close" aria-label="Cerrar aviso" title="Cerrar" onClick={() => setMessage(null)}>
-                ✕
-              </button>
-            </div>
-          )}
-
-          <button
-            className="btn primary block lg"
-            disabled={busy || lines.length === 0 || invalid || cashClosed || faltaCuenta}
-            onClick={checkout}
-          >
-            {busy ? 'Procesando…' : `Cobrar ${money(total)}`}
-          </button>
-          <label className="small muted check">
-            <input type="checkbox" checked={autoPrint} onChange={(e) => toggleAutoPrint(e.target.checked)} /> Imprimir
-            comprobante al cobrar
-          </label>
-          {faltaCuenta && lines.length > 0 && <p className="small danger">Elegí la cuenta que recibió la transferencia.</p>}
-          {missingWeight ? (
-            <p className="small danger">Ingresá el peso en gramos de los productos por kg.</p>
-          ) : (
-            invalid && <p className="small danger">Revisá las cantidades (los productos por unidad van enteros).</p>
-          )}
-        </div>
-      </section>
-
-      <section className="card">
-        <h2>Ventas de hoy</h2>
-        <SalesTable sales={sales.data ?? []} onSelect={openSale} />
-      </section>
-
-      {detail && (
-        <Modal
-          title={`Venta #${detail.numero}`}
-          onClose={() => {
-            setEditingPayment(false);
-            setDetail(null);
-          }}
-        >
-          <VentaDetalle sale={detail}>
-            <div className="row-actions venta-acciones">
-              <button className="btn outline" onClick={() => setPrinting(detail)}>
-                Imprimir comprobante
-              </button>
-              {puedeCambiarPago(detail) && (
-                <button className="btn outline" disabled={editingPayment} onClick={() => setEditingPayment(true)}>
-                  Cambiar medio de pago
-                </button>
-              )}
-              {user.role === 'admin' && detail.status === 'completada' && (
-                /* La acción destructiva va aparte, a la derecha. */
-                <button className="btn danger push-end" onClick={() => cancelSale(detail)}>
-                  Anular venta
-                </button>
+                        </TableCell>
+                        <TableCell className="text-right tabular-nums">{money(l.subtotal)}</TableCell>
+                        <TableCell className="w-0 pr-0">
+                          <Button
+                            variant="ghost"
+                            size="icon-xs"
+                            aria-label={`Sacar ${l.product.name}`}
+                            onClick={() => removeLine(l.product.id)}
+                          >
+                            <XIcon />
+                          </Button>
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
               )}
             </div>
-          </VentaDetalle>
-          {editingPayment && puedeCambiarPago(detail) && (
-            <CambiarMedioPago
-              key={detail.id}
-              module={module}
-              sale={detail}
-              cuentas={cuentas.data ?? []}
-              onCancel={() => setEditingPayment(false)}
-              onChanged={(updated) => {
-                setEditingPayment(false);
-                setDetail(updated);
-                sales.reload();
-                cash.reload();
-              }}
+
+            <div className="flex items-baseline justify-between border-t border-border pt-3 text-base">
+              <span>Total</span>
+              <strong className="text-[26px] tabular-nums">{money(total)}</strong>
+            </div>
+
+            <ClientePicker
+              clientes={clientes.data ?? []}
+              value={cliente}
+              onChange={setCliente}
+              onCreated={clientes.reload}
+              disabled={cashClosed}
             />
-          )}
-        </Modal>
-      )}
+
+            <ToggleGroup
+              type="single"
+              variant="outline"
+              spacing={1.5}
+              aria-label="Medio de pago"
+              className="grid w-full grid-cols-2 sm:grid-cols-4"
+              value={payment}
+              onValueChange={(key) => key && setPayment(key)}
+            >
+              {Object.entries(PAYMENT_METHODS).map(([key, label]) => (
+                <ToggleGroupItem key={key} value={key} className={cn('w-full', SEG_ON)}>
+                  {label}
+                </ToggleGroupItem>
+              ))}
+            </ToggleGroup>
+
+            {pideCuenta && (
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="cuenta-transferencia">Cuenta que recibió la transferencia</Label>
+                <Select value={cuentaElegida} onValueChange={setCuentaId}>
+                  <SelectTrigger id="cuenta-transferencia" className="w-full">
+                    <SelectValue placeholder="Elegí la cuenta…" />
+                  </SelectTrigger>
+                  <SelectContent position="popper" style={colorRubro}>
+                    {cuentasActivas.map((c) => (
+                      <SelectItem key={c.id} value={String(c.id)}>
+                        {c.nombre}
+                        {c.alias ? ` · ${c.alias}` : c.cbu ? ` · …${c.cbu.slice(-4)}` : ''}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
+            {payment === 'transferencia' && cuentas.data?.length === 0 && user.role === 'admin' && (
+              <p className="text-xs text-muted-foreground">
+                Podés cargar tus alias y CBU en{' '}
+                <Link href="/cuentas" className="text-primary underline-offset-4 hover:underline">
+                  Cuentas
+                </Link>{' '}
+                para elegir en cuál entró cada transferencia.
+              </p>
+            )}
+
+            {message && (
+              <Alert
+                className={cn('flex flex-wrap items-center gap-2', TONOS[message.type])}
+                role={message.type === 'error' ? 'alert' : 'status'}
+                onMouseEnter={() => setMessageHover(true)}
+                onMouseLeave={() => setMessageHover(false)}
+              >
+                <span className="flex-1">{message.text}</span>
+                {message.sale && (
+                  <Button variant="outline" size="sm" onClick={() => setPrinting(message.sale)}>
+                    Imprimir comprobante
+                  </Button>
+                )}
+                <Button variant="ghost" size="icon-xs" aria-label="Cerrar aviso" title="Cerrar" onClick={() => setMessage(null)}>
+                  <XIcon />
+                </Button>
+              </Alert>
+            )}
+
+            <Button
+              size="lg"
+              className="h-12 w-full text-base"
+              disabled={busy || lines.length === 0 || invalid || cashClosed || faltaCuenta}
+              onClick={checkout}
+            >
+              {busy ? 'Procesando…' : `Cobrar ${money(total)}`}
+            </Button>
+            <div className="flex items-center gap-2">
+              <Checkbox
+                id="auto-print"
+                checked={autoPrint}
+                onCheckedChange={(value) => toggleAutoPrint(value === true)}
+              />
+              <Label htmlFor="auto-print" className="text-xs font-normal text-muted-foreground">
+                Imprimir comprobante al cobrar
+              </Label>
+            </div>
+            {faltaCuenta && lines.length > 0 && (
+              <p className="text-xs text-destructive">Elegí la cuenta que recibió la transferencia.</p>
+            )}
+            {missingWeight ? (
+              <p className="text-xs text-destructive">Ingresá el peso en gramos de los productos por kg.</p>
+            ) : (
+              invalid && (
+                <p className="text-xs text-destructive">Revisá las cantidades (los productos por unidad van enteros).</p>
+              )
+            )}
+          </CardContent>
+        </Card>
+      </section>
+
+      <Card className="mt-[18px] gap-3 p-[18px]">
+        <CardTitle className="text-base">Ventas de hoy</CardTitle>
+        <VentasHoyTable sales={sales.data ?? []} onSelect={openSale} />
+      </Card>
+
+      <Dialog
+        open={!!detail}
+        onOpenChange={(open) => {
+          if (open) return;
+          setEditingPayment(false);
+          setDetailError(null);
+          setDetail(null);
+        }}
+      >
+        {detail && (
+          <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-[560px]" style={colorRubro}>
+            <DialogHeader>
+              <DialogTitle>Venta #{detail.numero}</DialogTitle>
+            </DialogHeader>
+            {/* VentaDetalle y CambiarMedioPago se comparten con el histórico: siguen con el CSS de siempre. */}
+            <div>
+              <VentaDetalle sale={detail}>
+                <div className="mt-3 flex flex-wrap gap-2">
+                  <Button variant="outline" onClick={() => setPrinting(detail)}>
+                    Imprimir comprobante
+                  </Button>
+                  {puedeCambiarPago(detail) && (
+                    <Button variant="outline" disabled={editingPayment} onClick={() => setEditingPayment(true)}>
+                      Cambiar medio de pago
+                    </Button>
+                  )}
+                  {user.role === 'admin' && detail.status === 'completada' && (
+                    /* La acción destructiva va aparte, a la derecha. */
+                    <Button variant="destructive" className="ml-auto" onClick={() => cancelSale(detail)}>
+                      Anular venta
+                    </Button>
+                  )}
+                </div>
+                {detailError && (
+                  <Alert className={cn('mt-3', TONOS.error)} role="alert">
+                    <span className="col-span-2">{detailError}</span>
+                  </Alert>
+                )}
+              </VentaDetalle>
+              {editingPayment && puedeCambiarPago(detail) && (
+                <CambiarMedioPago
+                  key={detail.id}
+                  module={module}
+                  sale={detail}
+                  cuentas={cuentas.data ?? []}
+                  onCancel={() => setEditingPayment(false)}
+                  onChanged={(updated) => {
+                    setEditingPayment(false);
+                    setDetail(updated);
+                    sales.reload();
+                    cash.reload();
+                  }}
+                />
+              )}
+            </div>
+          </DialogContent>
+        )}
+      </Dialog>
+
+      {dialogoConfirmar}
 
       {printing && <Receipt module={module} sale={printing} onDone={stopPrinting} />}
     </>
   );
 }
+
+// Colores de los avisos, los mismos que usaba el CSS de siempre (.alert.ok / .warn / .error).
+const TONOS = {
+  ok: 'border-green-200 bg-green-50 text-ok',
+  warn: 'border-amber-200 bg-amber-50 text-warn',
+  error: 'border-red-200 bg-red-50 text-destructive',
+};
+
+// Botón elegido de un ToggleGroup con el color del rubro (por defecto shadcn lo pinta en gris).
+const SEG_ON = 'data-[state=on]:border-primary data-[state=on]:bg-primary data-[state=on]:text-primary-foreground';

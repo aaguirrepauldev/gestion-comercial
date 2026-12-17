@@ -8,6 +8,17 @@ import { useLoad } from '@/lib/useLoad';
 import Modal from '@/components/Modal';
 import { negocioLink } from '@/lib/negocio';
 import PasswordInput from '@/components/PasswordInput';
+import PageHeader from '@/components/PageHeader';
+import Seccion from '@/components/Seccion';
+import Aviso from '@/components/Aviso';
+import { Campo, FormActions, Grupo, Opcion } from '@/components/Campo';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Input } from '@/components/ui/input';
+import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
+import { Switch } from '@/components/ui/switch';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 
 const EMPTY_USER = { username: '', name: '', password: '', role: 'vendedor', modules: [], active: true, puede_cambiar_pago: false };
 
@@ -16,48 +27,45 @@ export default function UsuariosPage() {
   const users = useLoad(() => api('/users'), []);
   const [editing, setEditing] = useState(null);
 
-  if (user.role !== 'admin') return <div className="alert error">Requiere rol administrador.</div>;
+  if (user.role !== 'admin') return <Aviso tone="error">Requiere rol administrador.</Aviso>;
 
   return (
     <>
-      <header className="page-header">
-        <h1>Usuarios</h1>
-        <div className="form-actions">
-          <button className="btn primary" onClick={() => setEditing(EMPTY_USER)}>
-            + Nuevo usuario
-          </button>
-        </div>
-      </header>
+      <PageHeader title="Usuarios">
+        <Button onClick={() => setEditing(EMPTY_USER)}>+ Nuevo usuario</Button>
+      </PageHeader>
 
       <LinkNegocio slug={user.negocio.slug} />
 
-      <section className="card">
-        {users.error && <div className="alert error">{users.error.message}</div>}
-        <table className="hover">
-          <thead>
-            <tr>
-              <th>Usuario</th>
-              <th>Nombre</th>
-              <th>Rol</th>
-              <th>Módulos</th>
-              <th>Estado</th>
-            </tr>
-          </thead>
-          <tbody>
+      <Seccion>
+        {users.error && <Aviso tone="error">{users.error.message}</Aviso>}
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Usuario</TableHead>
+              <TableHead>Nombre</TableHead>
+              <TableHead>Rol</TableHead>
+              <TableHead>Módulos</TableHead>
+              <TableHead>Estado</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
             {(users.data ?? []).map((u) => (
-              <tr key={u.id} onClick={() => setEditing(u)}>
-                <td>{u.username}</td>
-                <td>{u.name}</td>
-                <td>{u.role === 'admin' ? 'Administrador' : 'Vendedor'}</td>
-                <td>{u.modules.map((m) => `${MODULES[m].icon} ${MODULES[m].name}`).join(' · ')}</td>
-                <td>
-                  <span className={`badge ${u.active ? 'ok' : 'danger'}`}>{u.active ? 'activo' : 'inactivo'}</span>
-                </td>
-              </tr>
+              <TableRow key={u.id} className="cursor-pointer" onClick={() => setEditing(u)}>
+                <TableCell>{u.username}</TableCell>
+                <TableCell>{u.name}</TableCell>
+                <TableCell>{u.role === 'admin' ? 'Administrador' : 'Vendedor'}</TableCell>
+                <TableCell>{u.modules.map((m) => `${MODULES[m].icon} ${MODULES[m].name}`).join(' · ')}</TableCell>
+                <TableCell>
+                  <Badge variant="secondary" className={u.active ? 'bg-green-100 text-ok' : 'bg-red-100 text-destructive'}>
+                    {u.active ? 'activo' : 'inactivo'}
+                  </Badge>
+                </TableCell>
+              </TableRow>
             ))}
-          </tbody>
-        </table>
-      </section>
+          </TableBody>
+        </Table>
+      </Seccion>
 
       {editing && (
         <UserForm
@@ -87,18 +95,18 @@ function LinkNegocio({ slug }) {
   }
 
   return (
-    <section className="card">
-      <div className="link-box">
+    <Seccion>
+      <div className="flex flex-wrap items-center gap-2">
         <span>Link para entrar a tu negocio:</span>
-        <code>{link}</code>
-        <button type="button" className="btn small outline" onClick={copy}>
+        <code className="rounded bg-muted px-1.5 py-0.5 break-all">{link}</code>
+        <Button type="button" variant="outline" size="sm" onClick={copy}>
           {copied ? 'Copiado ✓' : 'Copiar'}
-        </button>
+        </Button>
       </div>
-      <p className="small muted" style={{ margin: '6px 0 0' }}>
+      <p className="-mt-1.5 text-xs text-muted-foreground">
         Pasáselo a tus empleados: entran con su usuario y contraseña, sin tener que escribir el código del negocio.
       </p>
-    </section>
+    </Seccion>
   );
 }
 
@@ -128,79 +136,72 @@ function UserForm({ initial, onClose, onSaved }) {
 
   return (
     <Modal title={isNew ? 'Nuevo usuario' : `Editar: ${initial.username}`} onClose={onClose}>
-      <form className="form-grid" onSubmit={submit}>
-        <label>
-          Usuario
-          <input
+      <form className="grid grid-cols-1 gap-3 sm:grid-cols-2" onSubmit={submit}>
+        <Campo
+          label="Usuario"
+          hint={isNew && 'No se puede repetir dentro de tu negocio (ej.: venta, juan).'}
+        >
+          <Input
             value={form.username}
             onChange={(e) => setForm({ ...form, username: e.target.value })}
             disabled={!isNew}
             required
             autoFocus={isNew}
           />
-          {isNew && <span className="small muted">No se puede repetir dentro de tu negocio (ej.: venta, juan).</span>}
-        </label>
-        <label>
-          Nombre
-          <input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required />
-        </label>
-        <label>
-          {isNew ? 'Contraseña' : 'Nueva contraseña (opcional)'}
+        </Campo>
+        <Campo label="Nombre">
+          <Input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required />
+        </Campo>
+        <Campo label={isNew ? 'Contraseña' : 'Nueva contraseña (opcional)'}>
           <PasswordInput
             value={form.password}
             onChange={(e) => setForm({ ...form, password: e.target.value })}
             required={isNew}
             minLength={8}
           />
-        </label>
-        <label>
-          Rol
-          <select value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })}>
-            <option value="vendedor">Vendedor</option>
-            <option value="admin">Administrador</option>
-          </select>
-        </label>
-        <fieldset className="span-2">
-          <legend>Módulos habilitados</legend>
+        </Campo>
+        <Campo label="Rol">
+          <NativeSelect value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })}>
+            <NativeSelectOption value="vendedor">Vendedor</NativeSelectOption>
+            <NativeSelectOption value="admin">Administrador</NativeSelectOption>
+          </NativeSelect>
+        </Campo>
+        <Grupo legend="Módulos habilitados" className="sm:col-span-2">
           {form.role === 'admin' ? (
-            <p className="muted small">Los administradores acceden a todos los módulos.</p>
+            <p className="text-xs text-muted-foreground">Los administradores acceden a todos los módulos.</p>
           ) : (
             user.negocio.modules.map((id) => MODULES[id]).map((m) => (
-              <label key={m.id} className="check">
-                <input type="checkbox" checked={form.modules.includes(m.id)} onChange={() => toggleModule(m.id)} />{' '}
+              <Opcion key={m.id}>
+                <Checkbox checked={form.modules.includes(m.id)} onCheckedChange={() => toggleModule(m.id)} />
                 {m.icon} {m.name}
-              </label>
+              </Opcion>
             ))
           )}
-        </fieldset>
+        </Grupo>
         {form.role !== 'admin' && (
-          <fieldset className="span-2">
-            <legend>Permisos</legend>
-            <label className="switch">
-              <input
-                type="checkbox"
-                role="switch"
+          <Grupo legend="Permisos" className="sm:col-span-2">
+            <Opcion className="font-medium">
+              <Switch
                 checked={Boolean(form.puede_cambiar_pago)}
-                onChange={(e) => setForm({ ...form, puede_cambiar_pago: e.target.checked })}
+                onCheckedChange={(v) => setForm({ ...form, puede_cambiar_pago: v })}
               />
-              <span className="switch-track" aria-hidden="true" />
               Cambiar medio de pago
-            </label>
-          </fieldset>
+            </Opcion>
+          </Grupo>
         )}
         {!isNew && (
-          <label className="check span-2">
-            <input type="checkbox" checked={form.active} onChange={(e) => setForm({ ...form, active: e.target.checked })} />{' '}
+          <Opcion className="sm:col-span-2">
+            <Checkbox checked={form.active} onCheckedChange={(v) => setForm({ ...form, active: v === true })} />
             Usuario activo
-          </label>
+          </Opcion>
         )}
-        {error && <div className="alert error span-2">{error}</div>}
-        <div className="span-2 form-actions">
-          <button type="button" className="btn ghost" onClick={onClose}>
+        {error && <Aviso tone="error" className="sm:col-span-2">{error}</Aviso>}
+        <FormActions className="sm:col-span-2">
+          <Button type="button" variant="ghost" onClick={onClose}>
             Cancelar
-          </button>
-          <button className="btn primary">Guardar</button>
-        </div>
+          </Button>
+          <Button>Guardar</Button>
+        </FormActions>
       </form>
     </Modal>
   );

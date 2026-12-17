@@ -4,6 +4,11 @@ import { useState } from 'react';
 import { useParams } from 'next/navigation';
 import { moduleApi } from '@/lib/api';
 import Modal from '@/components/Modal';
+import Aviso from '@/components/Aviso';
+import { Campo, FormActions, Opcion } from '@/components/Campo';
+import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Input } from '@/components/ui/input';
 
 export const EMPTY_CLIENTE = { nombre: '', apellido: '', direccion: '', telefono: '', active: true };
 
@@ -38,38 +43,32 @@ export default function ClienteForm({ initial = EMPTY_CLIENTE, onClose, onSaved 
 
   return (
     <Modal title={isNew ? 'Nuevo cliente' : `Editar: ${initial.apellido}, ${initial.nombre}`} onClose={onClose}>
-      <form className="form-grid" onSubmit={submit}>
-        <label>
-          Nombre
-          <input value={form.nombre} onChange={set('nombre')} required maxLength={60} autoFocus={isNew} />
-        </label>
-        <label>
-          Apellido
-          <input value={form.apellido} onChange={set('apellido')} required maxLength={60} />
-        </label>
-        <label className="span-2">
-          Dirección
-          <input value={form.direccion ?? ''} onChange={set('direccion')} maxLength={120} placeholder="Calle, número, localidad" />
-        </label>
-        <label className="span-2">
-          Teléfono
-          <input value={form.telefono ?? ''} onChange={set('telefono')} maxLength={30} inputMode="tel" type="tel" />
-        </label>
+      <form className="grid grid-cols-1 gap-3 sm:grid-cols-2" onSubmit={submit}>
+        <Campo label="Nombre">
+          <Input value={form.nombre} onChange={set('nombre')} required maxLength={60} autoFocus={isNew} />
+        </Campo>
+        <Campo label="Apellido">
+          <Input value={form.apellido} onChange={set('apellido')} required maxLength={60} />
+        </Campo>
+        <Campo label="Dirección" className="sm:col-span-2">
+          <Input value={form.direccion ?? ''} onChange={set('direccion')} maxLength={120} placeholder="Calle, número, localidad" />
+        </Campo>
+        <Campo label="Teléfono" className="sm:col-span-2">
+          <Input value={form.telefono ?? ''} onChange={set('telefono')} maxLength={30} inputMode="tel" type="tel" />
+        </Campo>
         {!isNew && (
-          <label className="check span-2">
-            <input type="checkbox" checked={form.active} onChange={(e) => setForm({ ...form, active: e.target.checked })} />{' '}
+          <Opcion className="sm:col-span-2">
+            <Checkbox checked={form.active} onCheckedChange={(v) => setForm({ ...form, active: v === true })} />
             Cliente activo (los dados de baja no aparecen al vender)
-          </label>
+          </Opcion>
         )}
-        {error && <div className="alert error span-2">{error}</div>}
-        <div className="span-2 form-actions">
-          <button type="button" className="btn ghost" onClick={onClose}>
+        {error && <Aviso tone="error" className="sm:col-span-2">{error}</Aviso>}
+        <FormActions className="sm:col-span-2">
+          <Button type="button" variant="ghost" onClick={onClose}>
             Cancelar
-          </button>
-          <button className="btn primary" disabled={busy}>
-            Guardar
-          </button>
-        </div>
+          </Button>
+          <Button disabled={busy}>Guardar</Button>
+        </FormActions>
       </form>
     </Modal>
   );

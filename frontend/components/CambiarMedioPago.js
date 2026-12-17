@@ -4,6 +4,15 @@ import { useState } from 'react';
 import { moduleApi } from '@/lib/api';
 import { PAYMENT_METHODS } from '@/lib/constants';
 import { dateTime, paymentLabel } from '@/lib/format';
+import { Button } from '@/components/ui/button';
+import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
+import Aviso from '@/components/Aviso';
+import { Campo } from '@/components/Campo';
+import { cn } from '@/lib/utils';
+
+// Botón elegido de un ToggleGroup con el color del rubro (por defecto shadcn lo pinta en gris).
+export const SEG_ON = 'data-[state=on]:border-primary data-[state=on]:bg-primary data-[state=on]:text-primary-foreground';
 
 // Corrige el medio de pago de una venta ya registrada (admin, o vendedor con permiso; el backend lo valida igual).
 // `cuentas` son las cuentas activas para transferencias del negocio.
@@ -43,68 +52,71 @@ export default function CambiarMedioPago({ module, sale, cuentas, onChanged, onC
     }
   }
 
+  const titulo = (t) => <h3 className="text-sm font-semibold">{t}</h3>;
+
   if (efectivoBloqueado) {
     return (
-      <div className="medio-pago-edit">
-        <h3>Cambiar medio de pago</h3>
-        <p className="muted small">
+      <div className="mt-4 flex flex-col gap-2 border-t pt-3">
+        {titulo('Cambiar medio de pago')}
+        <p className="text-xs text-muted-foreground">
           Esta venta se cobró en efectivo y su caja ya se cerró. No se puede cambiar el medio de pago porque
           modificaría un arqueo que ya se hizo.
         </p>
-        <div className="row-actions">
-          <button className="btn ghost" onClick={onCancel}>
+        <div>
+          <Button variant="ghost" onClick={onCancel}>
             Cerrar
-          </button>
+          </Button>
         </div>
       </div>
     );
   }
 
   return (
-    <div className="medio-pago-edit">
-      <h3>{cobrar ? 'Registrar pago' : 'Cambiar medio de pago'}</h3>
-      {cobrar && <p className="muted small">El pago entra en la caja abierta de hoy.</p>}
-      <div className="payment-methods">
+    <div className="mt-4 flex flex-col gap-3 border-t pt-3">
+      {titulo(cobrar ? 'Registrar pago' : 'Cambiar medio de pago')}
+      {cobrar && <p className="-mt-2 text-xs text-muted-foreground">El pago entra en la caja abierta de hoy.</p>}
+      <ToggleGroup
+        type="single"
+        variant="outline"
+        size="sm"
+        spacing={1.5}
+        aria-label="Medio de pago"
+        className="grid w-full grid-cols-2 sm:grid-cols-4"
+        value={payment}
+        onValueChange={(key) => key && setPayment(key)}
+      >
         {Object.entries(PAYMENT_METHODS).map(([key, label]) => (
-          <button
-            key={key}
-            className={`btn ${payment === key ? 'primary' : 'outline'} small`}
-            disabled={cajaCerrada && key === 'efectivo'}
-            onClick={() => setPayment(key)}
-          >
+          <ToggleGroupItem key={key} value={key} disabled={cajaCerrada && key === 'efectivo'} className={cn('w-full', SEG_ON)}>
             {label}
-          </button>
+          </ToggleGroupItem>
         ))}
-      </div>
+      </ToggleGroup>
       {cajaCerrada && (
-        <p className="muted small">La caja de esta venta ya se cerró: no se puede pasar a efectivo porque cambiaría el arqueo.</p>
+        <p className="text-xs text-muted-foreground">
+          La caja de esta venta ya se cerró: no se puede pasar a efectivo porque cambiaría el arqueo.
+        </p>
       )}
       {pideCuenta && (
-        <label className="cuenta-select">
-          Cuenta que recibió la transferencia
-          <select value={cuentaElegida} onChange={(e) => setCuentaId(e.target.value)}>
-            {!unicaCuenta && <option value="">Elegí la cuenta…</option>}
+        <Campo label="Cuenta que recibió la transferencia">
+          <NativeSelect value={cuentaElegida} onChange={(e) => setCuentaId(e.target.value)}>
+            {!unicaCuenta && <NativeSelectOption value="">Elegí la cuenta…</NativeSelectOption>}
             {cuentas.map((c) => (
-              <option key={c.id} value={c.id}>
+              <NativeSelectOption key={c.id} value={c.id}>
                 {c.nombre}
                 {c.alias ? ` · ${c.alias}` : c.cbu ? ` · …${c.cbu.slice(-4)}` : ''}
-              </option>
+              </NativeSelectOption>
             ))}
-          </select>
-        </label>
+          </NativeSelect>
+        </Campo>
       )}
-      {error && (
-        <div className="alert error" role="alert">
-          {error}
-        </div>
-      )}
-      <div className="row-actions">
-        <button className="btn primary" disabled={busy || faltaCuenta || sinCambios} onClick={save}>
+      {error && <Aviso tone="error">{error}</Aviso>}
+      <div className="flex flex-wrap gap-2">
+        <Button disabled={busy || faltaCuenta || sinCambios} onClick={save}>
           {busy ? 'Guardando…' : cobrar ? 'Registrar pago' : 'Guardar'}
-        </button>
-        <button className="btn ghost" disabled={busy} onClick={onCancel}>
+        </Button>
+        <Button variant="ghost" disabled={busy} onClick={onCancel}>
           Cancelar
-        </button>
+        </Button>
       </div>
     </div>
   );
@@ -114,19 +126,26 @@ export default function CambiarMedioPago({ module, sale, cuentas, onChanged, onC
 export function CambiosMedioPago({ changes }) {
   if (!changes?.length) return null;
   return (
-    <div className="medio-pago-historial">
-      <div className="medio-pago-historial-titulo">Cambios de medio de pago</div>
-      <ol>
+    <div className="mb-3.5">
+      <div className="mb-2 text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
+        Cambios de medio de pago
+      </div>
+      <ol className="grid gap-2.5 border-l-2 pl-3.5">
         {changes.map((c) => (
-          <li key={c.id}>
-            <div className="small muted">
+          <li
+            key={c.id}
+            className="relative before:absolute before:top-1 before:-left-[22px] before:size-3.5 before:rounded-full before:border-2 before:border-primary before:bg-background"
+          >
+            <div className="text-xs text-muted-foreground">
               {dateTime(c.created_at)} · {c.user_name}
             </div>
-            <div className="medio-pago-cambio">
-              <span className="tachado">
+            <div className="mt-0.5 flex flex-wrap items-baseline gap-x-2 gap-y-1">
+              <span className="text-muted-foreground line-through">
                 {paymentLabel({ payment_method: c.from_method, cuenta_nombre: c.from_cuenta_nombre })}
               </span>
-              <span className="flecha" aria-label="cambió a">→</span>
+              <span className="font-bold text-primary" aria-label="cambió a">
+                →
+              </span>
               <strong>{paymentLabel({ payment_method: c.to_method, cuenta_nombre: c.to_cuenta_nombre })}</strong>
             </div>
           </li>

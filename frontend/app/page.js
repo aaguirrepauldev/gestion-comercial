@@ -3,6 +3,8 @@
 import { useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { homePath, useAuth } from '@/lib/auth';
+import TarjetaCentrada, { CargandoPantalla } from '@/components/TarjetaCentrada';
+import { Button } from '@/components/ui/button';
 
 export default function Home() {
   const { user, loading, logout } = useAuth();
@@ -18,27 +20,22 @@ export default function Home() {
 
   if (sinRubros) {
     return (
-      <div className="center-screen">
-        <div className="card login-card">
-          <h1>Sin rubros habilitados</h1>
-          <p className="muted">
-            Tu usuario no tiene ningún rubro habilitado en {user.negocio?.nombre ?? 'este negocio'}. Pedile al
-            administrador que te habilite uno desde Usuarios, o escribinos si sos el administrador.
-          </p>
-          <button
-            type="button"
-            className="btn primary block"
-            onClick={() => {
-              logout();
-              router.replace('/login');
-            }}
-          >
-            Salir
-          </button>
-        </div>
-      </div>
+      <TarjetaCentrada
+        title="Sin rubros habilitados"
+        subtitle={`Tu usuario no tiene ningún rubro habilitado en ${user.negocio?.nombre ?? 'este negocio'}. Pedile al administrador que te habilite uno desde Usuarios, o escribinos si sos el administrador.`}
+      >
+        <Button
+          className="w-full"
+          onClick={() => {
+            logout();
+            router.replace('/login');
+          }}
+        >
+          Salir
+        </Button>
+      </TarjetaCentrada>
     );
   }
 
-  return <div className="center-screen muted">Cargando…</div>;
+  return <CargandoPantalla />;
 }

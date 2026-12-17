@@ -8,6 +8,11 @@ import { money, qty, shortDay } from '@/lib/format';
 import { useLoad } from '@/lib/useLoad';
 import { useAuth } from '@/lib/auth';
 import VentasHistorico from '@/components/VentasHistorico';
+import PageHeader from '@/components/PageHeader';
+import Seccion from '@/components/Seccion';
+import Aviso from '@/components/Aviso';
+import { Stat, Stats } from '@/components/Stats';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 
 // Inicio del rubro. Los administradores ven además el histórico de ventas (día, semana, mes) como tablero;
 // los vendedores ven el resumen del día y los últimos 7 días.
@@ -17,126 +22,107 @@ export default function DashboardPage() {
   const esAdmin = user?.role === 'admin';
   const { data, error } = useLoad(() => moduleApi(module, '/dashboard'), [module]);
 
-  if (error) return <div className="alert error">{error.message}</div>;
-  if (!data) return <p className="muted">Cargando…</p>;
+  if (error) return <Aviso tone="error">{error.message}</Aviso>;
+  if (!data) return <p className="text-muted-foreground">Cargando…</p>;
+
+  const nota = (t) => <span className="text-xs text-muted-foreground">{t}</span>;
 
   return (
     <>
-      <header className="page-header">
-        <h1>
-          {MODULES[module].icon} {MODULES[module].name}
-        </h1>
-      </header>
+      <PageHeader title={`${MODULES[module].icon} ${MODULES[module].name}`} />
 
-      <section className="stats">
-        <div className="card stat">
-          <span className="muted">Ventas de hoy</span>
-          <strong>{money(data.today.total)}</strong>
-          <span className="small muted">{data.today.count} operaciones</span>
-        </div>
-        <div className="card stat">
-          <span className="muted">Caja</span>
-          {data.cash ? (
-            <>
-              <strong className="ok">Abierta</strong>
-              <span className="small muted">Efectivo esperado {money(data.cash.expected_cash)}</span>
-            </>
-          ) : (
-            <>
-              <strong className="danger">Cerrada</strong>
-              <Link className="small" href={`/${module}/caja`}>
-                Abrir caja →
-              </Link>
-            </>
-          )}
-        </div>
-        <div className="card stat">
-          <span className="muted">Stock bajo</span>
-          <strong className={data.lowStock.length ? 'danger' : 'ok'}>{data.lowStock.length}</strong>
-          <span className="small muted">productos bajo el mínimo</span>
-        </div>
-        <div className="card stat">
-          {/* El costo solo llega para los administradores */}
-          {data.inventory.cost_value !== undefined ? (
-            <>
-              <span className="muted">Inventario (a costo)</span>
-              <strong>{money(data.inventory.cost_value)}</strong>
-              <span className="small muted">
-                {data.inventory.products} productos · venta {money(data.inventory.retail_value)}
-              </span>
-            </>
-          ) : (
-            <>
-              <span className="muted">Inventario (a precio de venta)</span>
-              <strong>{money(data.inventory.retail_value)}</strong>
-              <span className="small muted">{data.inventory.products} productos</span>
-            </>
-          )}
-        </div>
-      </section>
+      <Stats>
+        <Stat label="Ventas de hoy" value={money(data.today.total)}>
+          {nota(`${data.today.count} operaciones`)}
+        </Stat>
+        {data.cash ? (
+          <Stat label="Caja" value={<span className="text-ok">Abierta</span>}>
+            {nota(`Efectivo esperado ${money(data.cash.expected_cash)}`)}
+          </Stat>
+        ) : (
+          <Stat label="Caja" value={<span className="text-destructive">Cerrada</span>}>
+            <Link className="text-xs text-primary hover:underline" href={`/${module}/caja`}>
+              Abrir caja →
+            </Link>
+          </Stat>
+        )}
+        <Stat
+          label="Stock bajo"
+          value={<span className={data.lowStock.length ? 'text-destructive' : 'text-ok'}>{data.lowStock.length}</span>}
+        >
+          {nota('productos bajo el mínimo')}
+        </Stat>
+        {/* El costo solo llega para los administradores */}
+        {data.inventory.cost_value !== undefined ? (
+          <Stat label="Inventario (a costo)" value={money(data.inventory.cost_value)}>
+            {nota(`${data.inventory.products} productos · venta ${money(data.inventory.retail_value)}`)}
+          </Stat>
+        ) : (
+          <Stat label="Inventario (a precio de venta)" value={money(data.inventory.retail_value)}>
+            {nota(`${data.inventory.products} productos`)}
+          </Stat>
+        )}
+      </Stats>
 
       {esAdmin && (
-        <section className="historico-inicio">
+        <section className="mt-2 mb-[18px]">
           <VentasHistorico module={module} />
         </section>
       )}
 
-      <section className="grid-2">
+      <section className="grid grid-cols-1 items-start gap-x-[18px] min-[1101px]:grid-cols-2">
         {!esAdmin && (
-          <div className="card">
-            <h2>Últimos 7 días</h2>
-            <table>
-              <thead>
-                <tr>
-                  <th>Día</th>
-                  <th className="num">Operaciones</th>
-                  <th className="num">Total</th>
-                </tr>
-              </thead>
-              <tbody>
+          <Seccion title="Últimos 7 días">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Día</TableHead>
+                  <TableHead className="text-right">Operaciones</TableHead>
+                  <TableHead className="text-right">Total</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
                 {data.last7Days.map((d) => (
-                  <tr key={d.day}>
-                    <td>{shortDay(d.day)}</td>
-                    <td className="num">{d.count}</td>
-                    <td className="num">{money(d.total)}</td>
-                  </tr>
+                  <TableRow key={d.day}>
+                    <TableCell>{shortDay(d.day)}</TableCell>
+                    <TableCell className="text-right tabular-nums">{d.count}</TableCell>
+                    <TableCell className="text-right tabular-nums">{money(d.total)}</TableCell>
+                  </TableRow>
                 ))}
-              </tbody>
-            </table>
-          </div>
+              </TableBody>
+            </Table>
+          </Seccion>
         )}
 
-        <div className="card">
-          <h2>Más vendidos hoy</h2>
+        <Seccion title="Más vendidos hoy">
           {data.topProducts.length === 0 ? (
-            <p className="muted">Todavía no hay ventas hoy.</p>
+            <p className="text-muted-foreground">Todavía no hay ventas hoy.</p>
           ) : (
-            <table>
-              <tbody>
+            <Table>
+              <TableBody>
                 {data.topProducts.map((p) => (
-                  <tr key={p.name}>
-                    <td>{p.name}</td>
-                    <td className="num">{qty(p.qty, p.unit)}</td>
-                    <td className="num">{money(p.total)}</td>
-                  </tr>
+                  <TableRow key={p.name}>
+                    <TableCell className="whitespace-normal">{p.name}</TableCell>
+                    <TableCell className="text-right tabular-nums">{qty(p.qty, p.unit)}</TableCell>
+                    <TableCell className="text-right tabular-nums">{money(p.total)}</TableCell>
+                  </TableRow>
                 ))}
-              </tbody>
-            </table>
+              </TableBody>
+            </Table>
           )}
 
           {!esAdmin && (
             <>
-              <h2 className="mt">Reponer</h2>
+              <h2 className="mt-3 text-base font-semibold">Reponer</h2>
               <Reponer data={data} />
             </>
           )}
-        </div>
+        </Seccion>
 
         {esAdmin && (
-          <div className="card">
-            <h2>Reponer</h2>
+          <Seccion title="Reponer">
             <Reponer data={data} />
-          </div>
+          </Seccion>
         )}
       </section>
     </>
@@ -144,18 +130,18 @@ export default function DashboardPage() {
 }
 
 function Reponer({ data }) {
-  if (data.lowStock.length === 0) return <p className="muted">Todo el stock está por encima del mínimo.</p>;
+  if (data.lowStock.length === 0) return <p className="text-muted-foreground">Todo el stock está por encima del mínimo.</p>;
   return (
-    <table>
-      <tbody>
+    <Table>
+      <TableBody>
         {data.lowStock.map((p) => (
-          <tr key={p.id}>
-            <td>{p.name}</td>
-            <td className="num danger">{qty(p.stock, p.unit)}</td>
-            <td className="num muted">mín. {qty(p.min_stock, p.unit)}</td>
-          </tr>
+          <TableRow key={p.id}>
+            <TableCell className="whitespace-normal">{p.name}</TableCell>
+            <TableCell className="text-right text-destructive tabular-nums">{qty(p.stock, p.unit)}</TableCell>
+            <TableCell className="text-right text-muted-foreground tabular-nums">mín. {qty(p.min_stock, p.unit)}</TableCell>
+          </TableRow>
         ))}
-      </tbody>
-    </table>
+      </TableBody>
+    </Table>
   );
 }

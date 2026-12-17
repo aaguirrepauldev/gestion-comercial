@@ -5,6 +5,16 @@ import { api } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { useLoad } from '@/lib/useLoad';
 import Modal from '@/components/Modal';
+import PageHeader from '@/components/PageHeader';
+import Seccion from '@/components/Seccion';
+import Aviso from '@/components/Aviso';
+import { Campo, FormActions, Opcion } from '@/components/Campo';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Input } from '@/components/ui/input';
+import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 
 const EMPTY = { nombre: '', tipo: 'alias', dato: '', active: true };
 
@@ -15,59 +25,55 @@ export default function CuentasPage() {
   const cuentas = useLoad(() => api('/cuentas?all=1'), []);
   const [editing, setEditing] = useState(null);
 
-  if (user.role !== 'admin') return <div className="alert error">Requiere rol administrador.</div>;
+  if (user.role !== 'admin') return <Aviso tone="error">Requiere rol administrador.</Aviso>;
 
   return (
     <>
-      <header className="page-header">
-        <h1>Cuentas para transferencias</h1>
-        <div className="form-actions">
-          <button className="btn primary" onClick={() => setEditing(EMPTY)}>
-            + Nueva cuenta
-          </button>
-        </div>
-      </header>
+      <PageHeader title="Cuentas para transferencias">
+        <Button onClick={() => setEditing(EMPTY)}>+ Nueva cuenta</Button>
+      </PageHeader>
 
-      <section className="card">
-        <p className="small muted" style={{ marginTop: 0 }}>
-          Cuando un cliente paga con transferencia, el vendedor elige en cuál de estas cuentas recibió la plata. Así la
-          caja muestra cuánto entró en cada una.
-        </p>
-        {cuentas.error && <div className="alert error">{cuentas.error.message}</div>}
+      <Seccion
+        description="Cuando un cliente paga con transferencia, el vendedor elige en cuál de estas cuentas recibió la plata. Así la caja muestra cuánto entró en cada una."
+      >
+        {cuentas.error && <Aviso tone="error">{cuentas.error.message}</Aviso>}
         {cuentas.data?.length === 0 ? (
-          <p className="muted">
+          <p className="text-muted-foreground">
             Todavía no cargaste ninguna cuenta. Mientras no haya, las transferencias se cobran sin indicar la cuenta.
           </p>
         ) : (
-          <table className="hover">
-            <thead>
-              <tr>
-                <th>Nombre</th>
-                <th>Alias o CBU/CVU</th>
-                <th>Estado</th>
-              </tr>
-            </thead>
-            <tbody>
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Nombre</TableHead>
+                <TableHead>Alias o CBU/CVU</TableHead>
+                <TableHead>Estado</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
               {(cuentas.data ?? []).map((c) => (
-                <tr
+                <TableRow
                   key={c.id}
+                  className="cursor-pointer"
                   onClick={() =>
                     setEditing({ id: c.id, nombre: c.nombre, tipo: c.alias ? 'alias' : 'cbu', dato: c.alias ?? c.cbu ?? '', active: !!c.active })
                   }
                 >
-                  <td>{c.nombre}</td>
-                  <td>
-                    {c.alias ?? c.cbu} <span className="small muted">{c.alias ? 'alias' : 'CBU/CVU'}</span>
-                  </td>
-                  <td>
-                    <span className={`badge ${c.active ? 'ok' : 'danger'}`}>{c.active ? 'activa' : 'de baja'}</span>
-                  </td>
-                </tr>
+                  <TableCell>{c.nombre}</TableCell>
+                  <TableCell>
+                    {c.alias ?? c.cbu} <span className="text-xs text-muted-foreground">{c.alias ? 'alias' : 'CBU/CVU'}</span>
+                  </TableCell>
+                  <TableCell>
+                    <Badge variant="secondary" className={c.active ? 'bg-green-100 text-ok' : 'bg-red-100 text-destructive'}>
+                      {c.active ? 'activa' : 'de baja'}
+                    </Badge>
+                  </TableCell>
+                </TableRow>
               ))}
-            </tbody>
-          </table>
+            </TableBody>
+          </Table>
         )}
-      </section>
+      </Seccion>
 
       {editing && (
         <CuentaForm
@@ -113,50 +119,47 @@ function CuentaForm({ initial, onClose, onSaved }) {
 
   return (
     <Modal title={isNew ? 'Nueva cuenta' : `Editar: ${initial.nombre}`} onClose={onClose}>
-      <form className="form-grid" onSubmit={submit}>
-        <label className="span-2">
-          Nombre
-          <input value={form.nombre} onChange={set('nombre')} required maxLength={60} autoFocus={isNew} />
-          <span className="small muted">Cómo la reconoce el vendedor (ej.: Mercado Pago, Banco Nación de Juan).</span>
-        </label>
-        <label>
-          Se identifica por
-          <select value={form.tipo} onChange={(e) => setForm({ ...form, tipo: e.target.value, dato: '' })}>
-            <option value="alias">Alias</option>
-            <option value="cbu">CBU / CVU</option>
-          </select>
-        </label>
+      <form className="grid grid-cols-1 gap-3 sm:grid-cols-2" onSubmit={submit}>
+        <Campo
+          label="Nombre"
+          hint="Cómo la reconoce el vendedor (ej.: Mercado Pago, Banco Nación de Juan)."
+          className="sm:col-span-2"
+        >
+          <Input value={form.nombre} onChange={set('nombre')} required maxLength={60} autoFocus={isNew} />
+        </Campo>
+        <Campo label="Se identifica por">
+          <NativeSelect value={form.tipo} onChange={(e) => setForm({ ...form, tipo: e.target.value, dato: '' })}>
+            <NativeSelectOption value="alias">Alias</NativeSelectOption>
+            <NativeSelectOption value="cbu">CBU / CVU</NativeSelectOption>
+          </NativeSelect>
+        </Campo>
         {form.tipo === 'alias' ? (
-          <label>
-            Alias
-            <input value={form.dato} onChange={set('dato')} placeholder="mi.negocio.mp" required />
-          </label>
+          <Campo label="Alias">
+            <Input value={form.dato} onChange={set('dato')} placeholder="mi.negocio.mp" required />
+          </Campo>
         ) : (
-          <label>
-            CBU / CVU
-            <input value={form.dato} onChange={set('dato')} inputMode="numeric" placeholder="22 números" required />
-          </label>
+          <Campo label="CBU / CVU">
+            <Input value={form.dato} onChange={set('dato')} inputMode="numeric" placeholder="22 números" required />
+          </Campo>
         )}
         {form.tipo === 'cbu' && (
-          <p className="small muted span-2" style={{ margin: 0 }}>
+          <p className="text-xs text-muted-foreground sm:col-span-2">
             Al cobrar, el vendedor ve los últimos 4 números del CBU/CVU.
           </p>
         )}
         {!isNew && (
-          <label className="check span-2">
-            <input type="checkbox" checked={form.active} onChange={(e) => setForm({ ...form, active: e.target.checked })} />{' '}
+          <Opcion className="sm:col-span-2">
+            <Checkbox checked={form.active} onCheckedChange={(v) => setForm({ ...form, active: v === true })} />
             Cuenta activa (las de baja no aparecen al cobrar)
-          </label>
+          </Opcion>
         )}
-        {error && <div className="alert error span-2">{error}</div>}
-        <div className="span-2 form-actions">
-          <button type="button" className="btn ghost" onClick={onClose}>
+        {error && <Aviso tone="error" className="sm:col-span-2">{error}</Aviso>}
+        <FormActions className="sm:col-span-2">
+          <Button type="button" variant="ghost" onClick={onClose}>
             Cancelar
-          </button>
-          <button className="btn primary" disabled={busy}>
-            Guardar
-          </button>
-        </div>
+          </Button>
+          <Button disabled={busy}>Guardar</Button>
+        </FormActions>
       </form>
     </Modal>
   );

@@ -10,6 +10,23 @@ import Modal from '@/components/Modal';
 import { negocioLink } from '@/lib/negocio';
 import { useDialog } from '@/components/ConfirmDialog';
 import PasswordInput from '@/components/PasswordInput';
+import PageHeader from '@/components/PageHeader';
+import Seccion from '@/components/Seccion';
+import Aviso from '@/components/Aviso';
+import Etiqueta from '@/components/Etiqueta';
+import { Stat, Stats } from '@/components/Stats';
+import { Campo, FormActions, Grupo, Opcion } from '@/components/Campo';
+import { SEG_ON } from '@/components/CambiarMedioPago';
+import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Input } from '@/components/ui/input';
+import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
+import { Switch } from '@/components/ui/switch';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Textarea } from '@/components/ui/textarea';
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
+import { cn } from '@/lib/utils';
 
 const FILTERS = {
   todos: { label: 'Todos', test: () => true },
@@ -54,108 +71,100 @@ export default function PlataformaPage() {
     }
   }
 
-  if (!user.superadmin) return <div className="alert error">Solo para el administrador de la plataforma.</div>;
+  if (!user.superadmin) return <Aviso tone="error">Solo para el administrador de la plataforma.</Aviso>;
 
   return (
     <>
-      <header className="page-header">
-        <h1>Negocios</h1>
-        <div className="header-actions">
-          <button className="btn ghost" onClick={() => setChangingPassword(true)}>
-            Cambiar mi contraseña
-          </button>
-          <button className="btn outline" onClick={downloadBackup} disabled={backup.busy}>
-            {backup.busy ? 'Preparando copia…' : 'Descargar copia de la base'}
-          </button>
-          <button className="btn primary" onClick={() => setCreating(true)}>
-            + Nuevo negocio
-          </button>
-        </div>
-      </header>
-      {backup.error && <div className="alert error">{backup.error}</div>}
+      <PageHeader title="Negocios">
+        <Button variant="ghost" onClick={() => setChangingPassword(true)}>
+          Cambiar mi contraseña
+        </Button>
+        <Button variant="outline" onClick={downloadBackup} disabled={backup.busy}>
+          {backup.busy ? 'Preparando copia…' : 'Descargar copia de la base'}
+        </Button>
+        <Button onClick={() => setCreating(true)}>+ Nuevo negocio</Button>
+      </PageHeader>
+      {backup.error && <Aviso tone="error" className="mb-4">{backup.error}</Aviso>}
 
-      <section className="stats">
-        <div className="card stat">
-          <span className="muted">Negocios</span>
-          <strong>{negocios.data?.length ?? '—'}</strong>
-        </div>
-        <div className="card stat">
-          <span className="muted">Activos (pagos)</span>
-          <strong className="ok">{count('activo')}</strong>
-        </div>
-        <div className="card stat">
-          <span className="muted">En prueba</span>
-          <strong>{count('prueba')}</strong>
-        </div>
-        <div className="card stat">
-          <span className="muted">Vencidos</span>
-          <strong className="danger">{count('vencidos')}</strong>
-          <span className="small muted">{count('por_vencer')} vencen en 7 días</span>
-        </div>
-      </section>
+      <Stats>
+        <Stat label="Negocios" value={negocios.data?.length ?? '—'} />
+        <Stat label="Activos (pagos)" value={<span className="text-ok">{count('activo')}</span>} />
+        <Stat label="En prueba" value={count('prueba')} />
+        <Stat label="Vencidos" value={<span className="text-destructive">{count('vencidos')}</span>}>
+          <span className="text-xs text-muted-foreground">{count('por_vencer')} vencen en 7 días</span>
+        </Stat>
+      </Stats>
 
-      <section className="card">
-        <div className="toolbar filters">
+      <Seccion>
+        <ToggleGroup
+          type="single"
+          variant="outline"
+          size="sm"
+          spacing={1.5}
+          aria-label="Filtrar negocios"
+          className="flex-wrap"
+          value={filter}
+          onValueChange={(v) => v && setFilter(v)}
+        >
           {Object.entries(FILTERS).map(([key, f]) => (
-            <button
-              key={key}
-              className={`btn small ${filter === key ? 'primary' : 'outline'}`}
-              onClick={() => setFilter(key)}
-            >
+            <ToggleGroupItem key={key} value={key} className={cn('px-3', SEG_ON)}>
               {f.label} ({count(key)})
-            </button>
+            </ToggleGroupItem>
           ))}
-        </div>
-        {negocios.error && <div className="alert error">{negocios.error.message}</div>}
-        <div style={{ overflowX: 'auto' }}>
-          <table className="hover">
-            <thead>
-              <tr>
-                <th>Negocio</th>
-                <th>Admin</th>
-                <th>Contacto</th>
-                <th>Estado</th>
-                <th>Vence</th>
-                <th>Último pago</th>
-                <th>Última venta</th>
-              </tr>
-            </thead>
-            <tbody>
-              {list.map((n) => (
-                <tr key={n.id} onClick={() => setSelected(n.id)}>
-                  <td>
-                    <strong>{n.nombre}</strong>{' '}
-                    <span className="muted">{n.modules.map((m) => MODULES[m]?.icon).join(' ')}</span>
-                    <div className="small muted">/{n.slug}</div>
-                  </td>
-                  <td>{n.admin_username ?? '—'}</td>
-                  <td>{n.contacto ?? '—'}</td>
-                  <td>
-                    <EstadoBadge estado={n.estado} />
-                  </td>
-                  <td>
-                    {n.vence_el ? day(n.vence_el) : 'Sin vencimiento'}
-                    {n.dias_restantes !== null && (
-                      <div className={`small ${n.dias_restantes < 0 ? 'danger' : n.dias_restantes <= 7 ? 'warn' : 'muted'}`}>
-                        {n.dias_restantes < 0 ? `hace ${-n.dias_restantes} días` : `en ${n.dias_restantes} días`}
-                      </div>
-                    )}
-                  </td>
-                  <td>{n.ultimo_pago ? `${day(n.ultimo_pago.fecha)} · ${money(n.ultimo_pago.monto)}` : '—'}</td>
-                  <td>{n.ultima_venta ? dateTime(n.ultima_venta) : '—'}</td>
-                </tr>
-              ))}
-              {list.length === 0 && !negocios.loading && (
-                <tr>
-                  <td colSpan={7} className="muted">
-                    No hay negocios en este filtro.
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
-      </section>
+        </ToggleGroup>
+        {negocios.error && <Aviso tone="error">{negocios.error.message}</Aviso>}
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Negocio</TableHead>
+              <TableHead>Admin</TableHead>
+              <TableHead>Contacto</TableHead>
+              <TableHead>Estado</TableHead>
+              <TableHead>Vence</TableHead>
+              <TableHead>Último pago</TableHead>
+              <TableHead>Última venta</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {list.map((n) => (
+              <TableRow key={n.id} className="cursor-pointer" onClick={() => setSelected(n.id)}>
+                <TableCell>
+                  <strong>{n.nombre}</strong>{' '}
+                  <span className="text-muted-foreground">{n.modules.map((m) => MODULES[m]?.icon).join(' ')}</span>
+                  <div className="text-xs text-muted-foreground">/{n.slug}</div>
+                </TableCell>
+                <TableCell>{n.admin_username ?? '—'}</TableCell>
+                <TableCell>{n.contacto ?? '—'}</TableCell>
+                <TableCell>
+                  <EstadoBadge estado={n.estado} />
+                </TableCell>
+                <TableCell>
+                  {n.vence_el ? day(n.vence_el) : 'Sin vencimiento'}
+                  {n.dias_restantes !== null && (
+                    <div
+                      className={cn(
+                        'text-xs',
+                        n.dias_restantes < 0 ? 'text-destructive' : n.dias_restantes <= 7 ? 'text-warn' : 'text-muted-foreground'
+                      )}
+                    >
+                      {n.dias_restantes < 0 ? `hace ${-n.dias_restantes} días` : `en ${n.dias_restantes} días`}
+                    </div>
+                  )}
+                </TableCell>
+                <TableCell>{n.ultimo_pago ? `${day(n.ultimo_pago.fecha)} · ${money(n.ultimo_pago.monto)}` : '—'}</TableCell>
+                <TableCell>{n.ultima_venta ? dateTime(n.ultima_venta) : '—'}</TableCell>
+              </TableRow>
+            ))}
+            {list.length === 0 && !negocios.loading && (
+              <TableRow className="hover:bg-transparent">
+                <TableCell colSpan={7} className="text-muted-foreground">
+                  No hay negocios en este filtro.
+                </TableCell>
+              </TableRow>
+            )}
+          </TableBody>
+        </Table>
+      </Seccion>
 
       {selected && (
         <NegocioDetail
@@ -181,7 +190,7 @@ export default function PlataformaPage() {
 
 function EstadoBadge({ estado }) {
   const e = ESTADOS_NEGOCIO[estado] ?? { label: estado, badge: '' };
-  return <span className={`badge ${e.badge}`}>{e.label}</span>;
+  return <Etiqueta tono={e.badge}>{e.label}</Etiqueta>;
 }
 
 function NegocioDetail({ id, onClose, onChanged }) {
@@ -222,67 +231,66 @@ function NegocioDetail({ id, onClose, onChanged }) {
 
   return (
     <Modal title={n ? n.nombre : 'Negocio'} onClose={onClose} wide>
-      {detail.error && <div className="alert error">{detail.error.message}</div>}
+      {detail.error && <Aviso tone="error">{detail.error.message}</Aviso>}
       {!n ? (
-        <p className="muted">Cargando…</p>
+        <p className="text-muted-foreground">Cargando…</p>
       ) : (
         <>
-          <div className="stats">
-            <div className="stat">
-              <span className="muted small">Estado</span>
+          <dl className="grid grid-cols-2 gap-3 md:grid-cols-4">
+            <DatoNegocio label="Estado">
               <EstadoBadge estado={n.estado} />
-            </div>
-            <div className="stat">
-              <span className="muted small">Vence</span>
-              <strong style={{ fontSize: 16 }}>{n.vence_el ? day(n.vence_el) : 'Sin vencimiento'}</strong>
-            </div>
-            <div className="stat">
-              <span className="muted small">Usuarios / productos</span>
-              <strong style={{ fontSize: 16 }}>
-                {n.usuarios} / {n.productos}
-              </strong>
-            </div>
-            <div className="stat">
-              <span className="muted small">Alta</span>
-              <strong style={{ fontSize: 16 }}>{day(n.created_at)}</strong>
-            </div>
-          </div>
+            </DatoNegocio>
+            <DatoNegocio label="Vence">{n.vence_el ? day(n.vence_el) : 'Sin vencimiento'}</DatoNegocio>
+            <DatoNegocio label="Usuarios / productos">
+              {n.usuarios} / {n.productos}
+            </DatoNegocio>
+            <DatoNegocio label="Alta">{day(n.created_at)}</DatoNegocio>
+          </dl>
 
-          <div className="alert-row mt">
-            <span className="small muted">
+          <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-muted/50 px-3 py-2">
+            <span className="text-xs text-muted-foreground">
               {n.estado === 'suspendido'
                 ? 'Cuenta suspendida: nadie del negocio puede entrar.'
                 : 'Suspender corta el acceso a todo el negocio sin borrar sus datos.'}
             </span>
-            <button
-              className={`btn small ${n.estado === 'suspendido' ? 'primary' : 'danger'}`}
-              onClick={toggleSuspend}
-            >
+            <Button size="sm" variant={n.estado === 'suspendido' ? 'default' : 'destructive'} onClick={toggleSuspend}>
               {n.estado === 'suspendido' ? 'Reactivar cuenta' : 'Suspender cuenta'}
-            </button>
+            </Button>
           </div>
-          {suspendError && <div className="alert error">{suspendError}</div>}
+          {suspendError && <Aviso tone="error">{suspendError}</Aviso>}
 
-          <div className="filters mt">
-            {[
-              ['pago', 'Registrar pago'],
-              ['editar', 'Editar'],
-              ['usuarios', 'Usuarios'],
-              ['pagos', `Pagos (${n.pagos.length})`],
-            ].map(([key, label]) => (
-              <button key={key} className={`btn small ${tab === key ? 'primary' : 'outline'}`} onClick={() => setTab(key)}>
-                {label}
-              </button>
-            ))}
-          </div>
-
-          {tab === 'pago' && <RegistrarPago negocio={n} onSaved={changed} />}
-          {tab === 'editar' && <EditarNegocio negocio={n} onSaved={changed} />}
-          {tab === 'pagos' && <PagosTable pagos={n.pagos} />}
-          {tab === 'usuarios' && <UsuariosNegocio negocio={n} />}
+          <Tabs value={tab} onValueChange={setTab} className="mt-2 gap-4">
+            <TabsList className="h-auto max-w-full flex-wrap justify-start">
+              <TabsTrigger value="pago">Registrar pago</TabsTrigger>
+              <TabsTrigger value="editar">Editar</TabsTrigger>
+              <TabsTrigger value="usuarios">Usuarios</TabsTrigger>
+              <TabsTrigger value="pagos">Pagos ({n.pagos.length})</TabsTrigger>
+            </TabsList>
+            <TabsContent value="pago">
+              <RegistrarPago negocio={n} onSaved={changed} />
+            </TabsContent>
+            <TabsContent value="editar">
+              <EditarNegocio negocio={n} onSaved={changed} />
+            </TabsContent>
+            <TabsContent value="usuarios">
+              <UsuariosNegocio negocio={n} />
+            </TabsContent>
+            <TabsContent value="pagos">
+              <PagosTable pagos={n.pagos} />
+            </TabsContent>
+          </Tabs>
         </>
       )}
     </Modal>
+  );
+}
+
+function DatoNegocio({ label, children }) {
+  return (
+    <div className="flex flex-col items-start gap-1">
+      <dt className="text-xs text-muted-foreground">{label}</dt>
+      <dd className="text-base font-semibold">{children}</dd>
+    </div>
   );
 }
 
@@ -312,44 +320,36 @@ function RegistrarPago({ negocio, onSaved }) {
   }
 
   return (
-    <form className="form-grid mt" onSubmit={submit}>
-      <label>
-        Monto recibido
-        <input type="number" min="0" step="0.01" value={form.monto} onChange={set('monto')} required autoFocus />
-      </label>
-      <label>
-        Fecha del pago
-        <input type="date" value={form.fecha} onChange={set('fecha')} />
-        <span className="small muted">Vacío = hoy</span>
-      </label>
-      <label>
-        Extender
-        <select value={form.meses} onChange={set('meses')} disabled={Boolean(form.hasta)}>
+    <form className="grid grid-cols-1 gap-3 sm:grid-cols-2" onSubmit={submit}>
+      <Campo label="Monto recibido">
+        <Input type="number" min="0" step="0.01" value={form.monto} onChange={set('monto')} required autoFocus />
+      </Campo>
+      <Campo label="Fecha del pago" hint="Vacío = hoy">
+        <Input type="date" value={form.fecha} onChange={set('fecha')} />
+      </Campo>
+      <Campo
+        label="Extender"
+        hint={`Desde el ${negocio.vence_el && negocio.dias_restantes >= 0 ? day(negocio.vence_el) : 'día de hoy'}`}
+      >
+        <NativeSelect value={form.meses} onChange={set('meses')} disabled={Boolean(form.hasta)}>
           {[1, 2, 3, 6, 12].map((m) => (
-            <option key={m} value={m}>
+            <NativeSelectOption key={m} value={m}>
               {m} {m === 1 ? 'mes' : 'meses'}
-            </option>
+            </NativeSelectOption>
           ))}
-        </select>
-        <span className="small muted">
-          Desde el {negocio.vence_el && negocio.dias_restantes >= 0 ? day(negocio.vence_el) : 'día de hoy'}
-        </span>
-      </label>
-      <label>
-        …o hasta una fecha exacta
-        <input type="date" value={form.hasta} onChange={set('hasta')} />
-      </label>
-      <label className="span-2">
-        Referencia
-        <input value={form.referencia} onChange={set('referencia')} placeholder="Banco, n° de operación, quién transfirió…" />
-      </label>
-      {msg.error && <div className="alert error span-2">{msg.error}</div>}
-      {msg.ok && <div className="alert ok span-2">{msg.ok}</div>}
-      <div className="span-2 form-actions">
-        <button className="btn primary" disabled={busy}>
-          {busy ? 'Guardando…' : 'Registrar pago'}
-        </button>
-      </div>
+        </NativeSelect>
+      </Campo>
+      <Campo label="…o hasta una fecha exacta">
+        <Input type="date" value={form.hasta} onChange={set('hasta')} />
+      </Campo>
+      <Campo label="Referencia" className="sm:col-span-2">
+        <Input value={form.referencia} onChange={set('referencia')} placeholder="Banco, n° de operación, quién transfirió…" />
+      </Campo>
+      {msg.error && <Aviso tone="error" className="sm:col-span-2">{msg.error}</Aviso>}
+      {msg.ok && <Aviso tone="ok" className="sm:col-span-2">{msg.ok}</Aviso>}
+      <FormActions className="sm:col-span-2">
+        <Button disabled={busy}>{busy ? 'Guardando…' : 'Registrar pago'}</Button>
+      </FormActions>
     </form>
   );
 }
@@ -383,110 +383,107 @@ function EditarNegocio({ negocio, onSaved }) {
   }
 
   return (
-    <form className="form-grid mt" onSubmit={submit}>
-      <label>
-        Nombre
-        <input value={form.nombre} onChange={set('nombre')} required />
-      </label>
-      <label>
-        Contacto
-        <input value={form.contacto} onChange={set('contacto')} />
-      </label>
-      <label className="span-2">
-        Código (dirección para entrar)
-        <input
+    <form className="grid grid-cols-1 gap-3 sm:grid-cols-2" onSubmit={submit}>
+      <Campo label="Nombre">
+        <Input value={form.nombre} onChange={set('nombre')} required />
+      </Campo>
+      <Campo label="Contacto">
+        <Input value={form.contacto} onChange={set('contacto')} />
+      </Campo>
+      <Campo
+        label="Código (dirección para entrar)"
+        className="sm:col-span-2"
+        hint={
+          form.slug === negocio.slug
+            ? `Entran desde ${negocioLink(negocio.slug)}`
+            : `Al guardar, el link pasa a ser ${negocioLink(form.slug)} y el anterior deja de funcionar: avisale al negocio.`
+        }
+      >
+        <Input
           value={form.slug}
           onChange={(e) => setForm({ ...form, slug: e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, '-') })}
           required
           autoCapitalize="none"
         />
-        <span className="small muted">
-          {form.slug === negocio.slug
-            ? `Entran desde ${negocioLink(negocio.slug)}`
-            : `Al guardar, el link pasa a ser ${negocioLink(form.slug)} y el anterior deja de funcionar: avisale al negocio.`}
-        </span>
-      </label>
-      <label>
-        Estado
-        <select value={form.estado} onChange={set('estado')}>
-          <option value="prueba">Prueba</option>
-          <option value="activo">Activo</option>
-          <option value="suspendido">Suspendido (no puede entrar)</option>
-        </select>
-      </label>
-      <label>
-        Vence el
-        <input type="date" value={form.vence_el} onChange={set('vence_el')} />
-        <span className="small muted">Vacío = sin vencimiento</span>
-      </label>
-      <fieldset className="span-2 rubros">
-        <legend>Rubros</legend>
-        {Object.values(MODULES).map((m) => (
-          <label key={m.id} className="check">
-            <input type="checkbox" checked={form.modules.includes(m.id)} onChange={() => toggleModule(m.id)} /> {m.icon}{' '}
-            {m.name}
-          </label>
-        ))}
-        {enPrueba && (
-          <p className="small muted span-all">En prueba se permite un solo rubro. Pasalo a Activo para habilitar varios.</p>
-        )}
-      </fieldset>
-      <fieldset className="span-2">
-        <legend>Funciones</legend>
-        <label className="switch">
-          <input
-            type="checkbox"
-            role="switch"
-            checked={Boolean(form.presupuestos)}
-            onChange={(e) => setForm({ ...form, presupuestos: e.target.checked })}
-          />
-          <span className="switch-track" aria-hidden="true" />
+      </Campo>
+      <Campo label="Estado">
+        <NativeSelect value={form.estado} onChange={set('estado')}>
+          <NativeSelectOption value="prueba">Prueba</NativeSelectOption>
+          <NativeSelectOption value="activo">Activo</NativeSelectOption>
+          <NativeSelectOption value="suspendido">Suspendido (no puede entrar)</NativeSelectOption>
+        </NativeSelect>
+      </Campo>
+      <Campo label="Vence el" hint="Vacío = sin vencimiento">
+        <Input type="date" value={form.vence_el} onChange={set('vence_el')} />
+      </Campo>
+      <Rubros
+        modules={form.modules}
+        onToggle={toggleModule}
+        nota={enPrueba && 'En prueba se permite un solo rubro. Pasalo a Activo para habilitar varios.'}
+      />
+      <Grupo legend="Funciones" className="flex-col sm:col-span-2">
+        <Opcion className="font-medium">
+          <Switch checked={Boolean(form.presupuestos)} onCheckedChange={(v) => setForm({ ...form, presupuestos: v })} />
           Presupuestos
-        </label>
-        <p className="small muted">Suma la sección Presupuestos en todos los rubros del negocio.</p>
-      </fieldset>
-      <label className="span-2">
-        Notas internas
-        <textarea rows={3} value={form.notas} onChange={set('notas')} />
-      </label>
-      {msg.error && <div className="alert error span-2">{msg.error}</div>}
-      {msg.ok && <div className="alert ok span-2">{msg.ok}</div>}
-      <div className="span-2 form-actions">
-        <button className="btn primary">Guardar</button>
-      </div>
+        </Opcion>
+        <p className="text-xs text-muted-foreground">Suma la sección Presupuestos en todos los rubros del negocio.</p>
+      </Grupo>
+      <Campo label="Notas internas" className="sm:col-span-2">
+        <Textarea rows={3} value={form.notas} onChange={set('notas')} />
+      </Campo>
+      {msg.error && <Aviso tone="error" className="sm:col-span-2">{msg.error}</Aviso>}
+      {msg.ok && <Aviso tone="ok" className="sm:col-span-2">{msg.ok}</Aviso>}
+      <FormActions className="sm:col-span-2">
+        <Button>Guardar</Button>
+      </FormActions>
     </form>
   );
 }
 
-function PagosTable({ pagos }) {
-  if (pagos.length === 0) return <p className="muted mt">Todavía no hay pagos registrados.</p>;
+// Checkboxes de rubros del negocio, con una aclaración opcional debajo.
+function Rubros({ modules, onToggle, nota }) {
   return (
-    <table className="mt">
-      <thead>
-        <tr>
-          <th>Fecha</th>
-          <th>Medio</th>
-          <th>Referencia</th>
-          <th>Período</th>
-          <th>Registró</th>
-          <th className="num">Monto</th>
-        </tr>
-      </thead>
-      <tbody>
+    <Grupo legend="Rubros" grid className="sm:col-span-2">
+      {Object.values(MODULES).map((m) => (
+        <Opcion key={m.id}>
+          <Checkbox checked={modules.includes(m.id)} onCheckedChange={() => onToggle(m.id)} />
+          {m.icon} {m.name}
+        </Opcion>
+      ))}
+      {nota && <p className="col-span-full mt-1 text-xs text-muted-foreground">{nota}</p>}
+    </Grupo>
+  );
+}
+
+function PagosTable({ pagos }) {
+  if (pagos.length === 0) return <p className="text-muted-foreground">Todavía no hay pagos registrados.</p>;
+  return (
+    <Table>
+      <TableHeader>
+        <TableRow>
+          <TableHead>Fecha</TableHead>
+          <TableHead>Medio</TableHead>
+          <TableHead>Referencia</TableHead>
+          <TableHead>Período</TableHead>
+          <TableHead>Registró</TableHead>
+          <TableHead className="text-right">Monto</TableHead>
+        </TableRow>
+      </TableHeader>
+      <TableBody>
         {pagos.map((p) => (
-          <tr key={p.id}>
-            <td>{day(p.fecha)}</td>
-            <td style={{ textTransform: 'capitalize' }}>{p.metodo}</td>
-            <td>{p.referencia ?? '—'}</td>
-            <td>
+          <TableRow key={p.id}>
+            <TableCell>{day(p.fecha)}</TableCell>
+            <TableCell className="capitalize">{p.metodo}</TableCell>
+            <TableCell>{p.referencia ?? '—'}</TableCell>
+            <TableCell>
               {p.desde ? day(p.desde) : '—'} → {day(p.hasta)}
-            </td>
-            <td>{p.registrado_por_name ?? '—'}</td>
-            <td className="num">{money(p.monto)}</td>
-          </tr>
+            </TableCell>
+            <TableCell>{p.registrado_por_name ?? '—'}</TableCell>
+            <TableCell className="text-right tabular-nums">{money(p.monto)}</TableCell>
+          </TableRow>
         ))}
-      </tbody>
-    </table>
+      </TableBody>
+    </Table>
   );
 }
 
@@ -526,59 +523,62 @@ function UsuariosNegocio({ negocio }) {
   }
 
   return (
-    <div className="mt">
+    <div className="flex flex-col gap-3">
       {temporal && (
-        <div className="alert ok">
-          Contraseña temporal de <strong>{temporal.username}</strong>: <code style={{ fontSize: 16 }}>{temporal.password}</code>{' '}
-          <button className="btn small outline" onClick={copy}>
+        <Aviso tone="ok">
+          Contraseña temporal de <strong>{temporal.username}</strong>:{' '}
+          <code className="rounded bg-white/70 px-1.5 py-0.5 text-base">{temporal.password}</code>{' '}
+          <Button size="sm" variant="outline" onClick={copy}>
             {copied ? 'Copiada' : 'Copiar'}
-          </button>
-          <div className="small">
+          </Button>
+          <div className="mt-1 text-xs">
             Pasásela al usuario: es la única vez que se muestra. Al entrar con ella va a tener que elegir una nueva.
           </div>
-        </div>
+        </Aviso>
       )}
-      {(error || usuarios.error) && <div className="alert error">{error || usuarios.error.message}</div>}
-      <table>
-        <thead>
-          <tr>
-            <th>Usuario</th>
-            <th>Nombre</th>
-            <th>Rol</th>
-            <th>Estado</th>
-            <th>Alta</th>
-            <th />
-          </tr>
-        </thead>
-        <tbody>
+      {(error || usuarios.error) && <Aviso tone="error">{error || usuarios.error.message}</Aviso>}
+      <Table>
+        <TableHeader>
+          <TableRow>
+            <TableHead>Usuario</TableHead>
+            <TableHead>Nombre</TableHead>
+            <TableHead>Rol</TableHead>
+            <TableHead>Estado</TableHead>
+            <TableHead>Alta</TableHead>
+            <TableHead />
+          </TableRow>
+        </TableHeader>
+        <TableBody>
           {(usuarios.data ?? []).map((u) => (
-            <tr key={u.id}>
-              <td>
-                <code>{u.username}</code>
-              </td>
-              <td>{u.name}</td>
-              <td style={{ textTransform: 'capitalize' }}>{u.role}</td>
-              <td>
-                <span className={`badge ${u.active ? 'ok' : 'danger'}`}>{u.active ? 'Activo' : 'Desactivado'}</span>{' '}
-                {u.debe_cambiar_clave && <span className="badge warn">Clave temporal</span>}
-              </td>
-              <td>{day(u.created_at)}</td>
-              <td className="num">
-                <button className="btn small outline" onClick={() => blanquear(u)}>
+            <TableRow key={u.id}>
+              <TableCell>
+                <code className="rounded bg-muted px-1.5 py-0.5">{u.username}</code>
+              </TableCell>
+              <TableCell>{u.name}</TableCell>
+              <TableCell className="capitalize">{u.role}</TableCell>
+              <TableCell>
+                <span className="flex flex-wrap gap-1">
+                  <Etiqueta tono={u.active ? 'ok' : 'danger'}>{u.active ? 'Activo' : 'Desactivado'}</Etiqueta>
+                  {u.debe_cambiar_clave && <Etiqueta tono="warn">Clave temporal</Etiqueta>}
+                </span>
+              </TableCell>
+              <TableCell>{day(u.created_at)}</TableCell>
+              <TableCell className="text-right">
+                <Button size="sm" variant="outline" onClick={() => blanquear(u)}>
                   Blanquear clave
-                </button>
-              </td>
-            </tr>
+                </Button>
+              </TableCell>
+            </TableRow>
           ))}
           {usuarios.data?.length === 0 && (
-            <tr>
-              <td colSpan={6} className="muted">
+            <TableRow className="hover:bg-transparent">
+              <TableCell colSpan={6} className="text-muted-foreground">
                 Este negocio no tiene usuarios.
-              </td>
-            </tr>
+              </TableCell>
+            </TableRow>
           )}
-        </tbody>
-      </table>
+        </TableBody>
+      </Table>
     </div>
   );
 }
@@ -602,45 +602,37 @@ function NuevoNegocio({ onClose, onSaved }) {
 
   return (
     <Modal title="Nuevo negocio" onClose={onClose}>
-      <form className="form-grid" onSubmit={submit}>
-        <label className="span-2">
-          Nombre del negocio
-          <input value={form.nombre} onChange={set('nombre')} required autoFocus />
-        </label>
-        <fieldset className="span-2 rubros">
-          <legend>Rubros</legend>
-          {Object.values(MODULES).map((m) => (
-            <label key={m.id} className="check">
-              <input type="checkbox" checked={form.modules.includes(m.id)} onChange={() => toggleModule(m.id)} /> {m.icon}{' '}
-              {m.name}
-            </label>
-          ))}
-          <p className="small muted span-all">Arranca en prueba con un solo rubro. Al pasarlo a Activo se pueden sumar más.</p>
-        </fieldset>
-        <label className="span-2">
-          Contacto
-          <input value={form.contacto} onChange={set('contacto')} placeholder="Teléfono o email" />
-        </label>
-        <label>
-          Nombre del administrador
-          <input value={form.admin.name} onChange={setAdmin('name')} required />
-        </label>
-        <label>
-          Usuario
-          <input value={form.admin.username} onChange={setAdmin('username')} required />
-        </label>
-        <label className="span-2">
-          Contraseña inicial
+      <form className="grid grid-cols-1 gap-3 sm:grid-cols-2" onSubmit={submit}>
+        <Campo label="Nombre del negocio" className="sm:col-span-2">
+          <Input value={form.nombre} onChange={set('nombre')} required autoFocus />
+        </Campo>
+        <Rubros
+          modules={form.modules}
+          onToggle={toggleModule}
+          nota="Arranca en prueba con un solo rubro. Al pasarlo a Activo se pueden sumar más."
+        />
+        <Campo label="Contacto" className="sm:col-span-2">
+          <Input value={form.contacto} onChange={set('contacto')} placeholder="Teléfono o email" />
+        </Campo>
+        <Campo label="Nombre del administrador">
+          <Input value={form.admin.name} onChange={setAdmin('name')} required />
+        </Campo>
+        <Campo label="Usuario">
+          <Input value={form.admin.username} onChange={setAdmin('username')} required />
+        </Campo>
+        <Campo label="Contraseña inicial" className="sm:col-span-2">
           <PasswordInput value={form.admin.password} onChange={setAdmin('password')} required minLength={8} />
-        </label>
-        <p className="span-2 small muted">Arranca en prueba gratis. Después registrás el pago desde el detalle.</p>
-        {error && <div className="alert error span-2">{error}</div>}
-        <div className="span-2 form-actions">
-          <button type="button" className="btn ghost" onClick={onClose}>
+        </Campo>
+        <p className="text-xs text-muted-foreground sm:col-span-2">
+          Arranca en prueba gratis. Después registrás el pago desde el detalle.
+        </p>
+        {error && <Aviso tone="error" className="sm:col-span-2">{error}</Aviso>}
+        <FormActions className="sm:col-span-2">
+          <Button type="button" variant="ghost" onClick={onClose}>
             Cancelar
-          </button>
-          <button className="btn primary">Crear</button>
-        </div>
+          </Button>
+          <Button>Crear</Button>
+        </FormActions>
       </form>
     </Modal>
   );
@@ -663,18 +655,17 @@ function CambiarPassword({ onClose }) {
 
   return (
     <Modal title="Cambiar mi contraseña" onClose={onClose}>
-      <form className="form-grid" onSubmit={submit}>
-        <label className="span-2">
-          Nueva contraseña
+      <form className="grid gap-3" onSubmit={submit}>
+        <Campo label="Nueva contraseña">
           <PasswordInput value={password} onChange={(e) => setPassword(e.target.value)} required minLength={8} autoFocus />
-        </label>
-        {error && <div className="alert error span-2">{error}</div>}
-        <div className="span-2 form-actions">
-          <button type="button" className="btn ghost" onClick={onClose}>
+        </Campo>
+        {error && <Aviso tone="error">{error}</Aviso>}
+        <FormActions>
+          <Button type="button" variant="ghost" onClick={onClose}>
             Cancelar
-          </button>
-          <button className="btn primary">Guardar</button>
-        </div>
+          </Button>
+          <Button>Guardar</Button>
+        </FormActions>
       </form>
     </Modal>
   );

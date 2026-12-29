@@ -3,9 +3,11 @@
 import { Badge } from '@/components/ui/badge';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { cn } from '@/lib/utils';
-import { money, paymentLabel, time } from '@/lib/format';
+import { dateTime, day, money, paymentLabel, time } from '@/lib/format';
 
 // Ventas de un día o de una caja. Con `onSelect` cada fila abre su detalle.
+// Una venta que se registró pendiente y se cobró otro día muestra la fecha de la venta y cuándo y en qué caja
+// se cobró: así aparece tanto en la caja de la venta como en la del cobro y se entiende dónde entró la plata.
 export default function SalesTable({ sales, onSelect }) {
   if (sales.length === 0) return <p className="text-sm text-muted-foreground">No hay ventas.</p>;
   return (
@@ -33,10 +35,27 @@ export default function SalesTable({ sales, onSelect }) {
               className={cn(onSelect && 'cursor-pointer', anulada && 'text-muted-foreground [&>td:not(:last-child)]:line-through')}
             >
               <TableCell>{s.numero}</TableCell>
-              <TableCell>{time(s.created_at)}</TableCell>
+              <TableCell>
+                {s.pagada_at && s.pagada_at.slice(0, 10) !== s.created_at.slice(0, 10) ? (
+                  <>
+                    {time(s.created_at)}
+                    <div className="text-xs text-muted-foreground">{day(s.created_at)}</div>
+                  </>
+                ) : (
+                  time(s.created_at)
+                )}
+              </TableCell>
               <TableCell>{s.user_name}</TableCell>
               <TableCell>{s.cliente_nombre ?? <span className="text-muted-foreground">—</span>}</TableCell>
-              <TableCell>{paymentLabel(s)}</TableCell>
+              <TableCell>
+                {paymentLabel(s)}
+                {s.pagada_at && (
+                  <div className="text-xs text-muted-foreground">
+                    Cobrada {dateTime(s.pagada_at)}
+                    {s.pago_session_numero && ` · Caja #${s.pago_session_numero}`}
+                  </div>
+                )}
+              </TableCell>
               <TableCell className="text-right tabular-nums">{s.items_count}</TableCell>
               <TableCell className="text-right tabular-nums">{money(s.total)}</TableCell>
               <TableCell>

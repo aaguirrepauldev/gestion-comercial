@@ -91,6 +91,16 @@ describe('ventas pendientes de pago', () => {
     assert.equal(cerrada.sales_total, cajaVenta.sales_total);
     assert.equal(cerrada.pendientes.count, 0);
 
+    // La venta aparece en la lista de las dos cajas: en la de la venta y en la del cobro (con su número).
+    const lista = async (id) => (await api.request('GET', libreria(`/sales?session_id=${id}`), { token: admin })).body;
+    const enCobro = (await lista(nueva.id)).find((s) => s.id === venta.id);
+    assert.ok(enCobro, 'el cobro tiene que aparecer en la caja en la que entró la plata');
+    assert.equal(enCobro.pago_session_numero, nueva.numero);
+    assert.ok((await lista(cajaVenta.id)).some((s) => s.id === venta.id));
+    // Y en las ventas de hoy (se cobró hoy).
+    const hoy = (await api.request('GET', libreria('/sales'), { token: vendedor })).body;
+    assert.ok(hoy.some((s) => s.id === venta.id));
+
     assert.deepEqual(await pendientes(), []);
     assert.equal((await pagar(venta.id, { payment_method: 'efectivo' })).status, 409);
   });

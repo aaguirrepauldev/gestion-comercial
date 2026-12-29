@@ -35,27 +35,32 @@ function getSale(req, id) {
   return sale;
 }
 
-// Lista de ventas por caja (?session_id=) o por día (?date=YYYY-MM-DD, por defecto hoy).
+// Lista de ventas por caja (?session_id=), por día (?date=YYYY-MM-DD, el del histórico) o las de hoy (sin filtro).
+// La de una caja y la de hoy incluyen también los cobros de ventas pendientes de otros días: la plata entró
+// en esa caja (o hoy), así que la venta tiene que aparecer ahí. El histórico por día sigue contando cada venta
+// en el día en que se hizo.
 router.get('/', (req, res) => {
   const args = [req.negocioId, req.params.module];
   let filter;
   if (req.query.session_id) {
-    filter = 's.session_id = ?';
+    filter = '(s.session_id = ?3 OR s.pago_session_id = ?3)';
     args.push(Number(req.query.session_id));
   } else if (req.query.date) {
-    filter = 'date(s.created_at) = ?';
+    filter = 'date(s.created_at) = ?3';
     args.push(String(req.query.date));
   } else {
-    filter = 'date(s.created_at) = today_local()';
+    filter = '(date(s.created_at) = today_local() OR date(s.pagada_at) = today_local())';
   }
   res.json(
     db
       .prepare(
-        `SELECT s.*, u.name AS user_name,
+        `SELECT s.*, u.name AS user_name, cs.numero AS session_numero, ps.numero AS pago_session_numero,
            (SELECT COUNT(*) FROM sale_items i WHERE i.sale_id = s.id) AS items_count
          FROM sales s JOIN users u ON u.id = s.user_id
-         WHERE s.negocio_id = ? AND s.module = ? AND ${filter}
-         ORDER BY s.id DESC`
+         LEFT JOIN cash_sessions cs ON cs.id = s.session_id
+         LEFT JOIN cash_sessions ps ON ps.id = s.pago_session_id
+         WHERE s.negocio_id = ?1 AND s.module = ?2 AND ${filter}
+         ORDER BY COALESCE(s.pagada_at, s.created_at) DESC, s.id DESC`
       )
       .all(...args)
   );

@@ -6,6 +6,7 @@ import { moduleApi } from '@/lib/api';
 import { PAYMENT_METHODS } from '@/lib/constants';
 import { dateTime, money } from '@/lib/format';
 import { useLoad } from '@/lib/useLoad';
+import { useAuth } from '@/lib/auth';
 import Modal from '@/components/Modal';
 import { useDialog } from '@/components/ConfirmDialog';
 import SalesTable from '@/components/SalesTable';
@@ -25,6 +26,8 @@ export default function CajaPage() {
   const current = useLoad(() => moduleApi(module, '/cash/current'), [module]);
   const history = useLoad(() => moduleApi(module, '/cash/history'), [module]);
   const [detail, setDetail] = useState(null);
+  // Los totales de ventas solo los ve un administrador (el servidor no se los manda a un vendedor).
+  const esAdmin = useAuth().user?.role === 'admin';
 
   const refresh = () => {
     current.reload();
@@ -55,7 +58,7 @@ export default function CajaPage() {
                 <TableHead>Apertura</TableHead>
                 <TableHead>Cierre</TableHead>
                 <TableHead>Cerró</TableHead>
-                <TableHead className="text-right">Ventas</TableHead>
+                {esAdmin && <TableHead className="text-right">Ventas</TableHead>}
                 <TableHead className="text-right">Esperado</TableHead>
                 <TableHead className="text-right">Contado</TableHead>
                 <TableHead className="text-right">Diferencia</TableHead>
@@ -72,7 +75,7 @@ export default function CajaPage() {
                   <TableCell>{dateTime(s.opened_at)}</TableCell>
                   <TableCell>{dateTime(s.closed_at)}</TableCell>
                   <TableCell>{s.closed_by_name}</TableCell>
-                  <TableCell className="text-right tabular-nums">{money(s.sales_total)}</TableCell>
+                  {esAdmin && <TableCell className="text-right tabular-nums">{money(s.sales_total)}</TableCell>}
                   <TableCell className="text-right tabular-nums">{money(s.expected_cash)}</TableCell>
                   <TableCell className="text-right tabular-nums">{money(s.counted_cash)}</TableCell>
                   <TableCell className={cn('text-right tabular-nums', diffClass(s.difference))}>
@@ -158,21 +161,28 @@ function Summary({ session }) {
         Efectivo esperado
       </Fila>
 
-      <Subtitulo>Cobrado por medio de pago</Subtitulo>
-      {session.sales_by_method.length === 0 && <p className="text-xs text-muted-foreground">Sin ventas.</p>}
-      {session.sales_by_method.map((m) => (
-        <Fila key={m.payment_method} value={money(m.total)}>
-          {PAYMENT_METHODS[m.payment_method]} <span className="text-xs text-muted-foreground">({m.count})</span>
-        </Fila>
-      ))}
-      <Fila total value={money(session.sales_total)}>
-        Total cobrado ({session.sales_count} ventas)
-      </Fila>
+      {/* Lo cobrado por medio de pago y el total solo llegan para los administradores */}
+      {session.sales_by_method ? (
+        <>
+          <Subtitulo>Cobrado por medio de pago</Subtitulo>
+          {session.sales_by_method.length === 0 && <p className="text-xs text-muted-foreground">Sin ventas.</p>}
+          {session.sales_by_method.map((m) => (
+            <Fila key={m.payment_method} value={money(m.total)}>
+              {PAYMENT_METHODS[m.payment_method]} <span className="text-xs text-muted-foreground">({m.count})</span>
+            </Fila>
+          ))}
+          <Fila total value={money(session.sales_total)}>
+            Total cobrado ({session.sales_count} ventas)
+          </Fila>
+        </>
+      ) : (
+        <p className="mt-3 text-xs text-muted-foreground">{session.sales_count} venta(s) cobrada(s) en esta caja.</p>
+      )}
       <div className="mt-2 flex flex-col gap-1 text-xs">
         {session.cobros_anteriores?.count > 0 && (
           <p className="text-muted-foreground">
-            Incluye {session.cobros_anteriores.count} cobro(s) de ventas pendientes de otras cajas por{' '}
-            {money(session.cobros_anteriores.total)}.
+            Incluye {session.cobros_anteriores.count} cobro(s) de ventas pendientes de otras cajas
+            {session.cobros_anteriores.total !== undefined && ` por ${money(session.cobros_anteriores.total)}`}.
           </p>
         )}
         {session.pendientes?.count > 0 && (

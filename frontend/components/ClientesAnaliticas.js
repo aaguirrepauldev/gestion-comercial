@@ -4,6 +4,7 @@ import { useMemo, useState } from 'react';
 import { useParams } from 'next/navigation';
 import { moduleApi } from '@/lib/api';
 import { useLoad } from '@/lib/useLoad';
+import { useAuth } from '@/lib/auth';
 import { PAYMENT_METHODS } from '@/lib/constants';
 import { dateTime, day, money, qty } from '@/lib/format';
 import Modal from '@/components/Modal';
@@ -46,7 +47,7 @@ function Estado({ estado, className }) {
 const nota = (t) => <span className="text-xs text-muted-foreground">{t}</span>;
 
 const ORDENES = {
-  pedidos: { label: 'Más pedidos', fn: (a, b) => b.pedidos - a.pedidos || b.total - a.total },
+  pedidos: { label: 'Más pedidos', fn: (a, b) => b.pedidos - a.pedidos || (b.total ?? 0) - (a.total ?? 0) },
   total: { label: 'Más facturado', fn: (a, b) => b.total - a.total },
   ultimo: { label: 'Compra más reciente', fn: (a, b) => a.dias_sin_comprar - b.dias_sin_comprar },
   atraso: { label: 'Más tiempo sin comprar', fn: (a, b) => b.dias_sin_comprar - a.dias_sin_comprar },
@@ -82,7 +83,7 @@ export function PeriodoSelector({ value, onChange }) {
 }
 
 // Barras horizontales de un solo color: la parte de los pedidos que se pagó con cada medio.
-function MediosDePago({ medios }) {
+function MediosDePago({ medios, conImportes = true }) {
   const pedidos = medios.reduce((a, m) => a + m.pedidos, 0);
   if (pedidos === 0) return <p className="text-muted-foreground">Sin pedidos en el período.</p>;
   const max = Math.max(...medios.map((m) => m.pedidos));
@@ -92,7 +93,7 @@ function MediosDePago({ medios }) {
         <div
           key={m.payment_method}
           className="grid grid-cols-[90px_1fr] items-center gap-x-2.5 gap-y-1 sm:grid-cols-[110px_1fr_auto]"
-          title={`${medio(m.payment_method)}: ${m.pedidos} pedidos (${pct(m.pedidos, pedidos)}%) · ${money(m.total)}`}
+          title={`${medio(m.payment_method)}: ${m.pedidos} pedidos (${pct(m.pedidos, pedidos)}%)${conImportes ? ` · ${money(m.total)}` : ''}`}
         >
           <span className="font-medium">{medio(m.payment_method)}</span>
           <span className="h-2.5 overflow-hidden rounded bg-muted">
@@ -102,7 +103,7 @@ function MediosDePago({ medios }) {
             <strong>{pct(m.pedidos, pedidos)}%</strong>
             <span className="text-xs text-muted-foreground">
               {' '}
-              {m.pedidos} ped. · {money(m.total)}
+              {m.pedidos} ped.{conImportes && ` · ${money(m.total)}`}
             </span>
           </span>
         </div>
@@ -117,6 +118,8 @@ export default function ClientesAnaliticas() {
   const [detalle, setDetalle] = useState(null);
   const { module } = useParams();
   const { data, error } = useLoad(() => moduleApi(module, `/clientes/analiticas?dias=${dias}`), [module, dias]);
+  // Lo facturado solo lo ve un administrador (el servidor no se lo manda a un vendedor).
+  const conImportes = useAuth().user?.role === 'admin';
 
   const clientes = useMemo(() => [...(data?.clientes ?? [])].sort(ORDENES[orden].fn), [data, orden]);
   const atrasados = useMemo(
@@ -145,11 +148,17 @@ export default function ClientesAnaliticas() {
               {nota(`${data.resumen.pct_con_cliente}% de las ventas se cargaron con cliente`)}
             </Stat>
             <Stat label="Pedidos de clientes" value={data.resumen.pedidos}>
-              {nota(`Ticket promedio ${money(data.resumen.ticket_promedio)}`)}
+              {nota(
+                conImportes
+                  ? `Ticket promedio ${money(data.resumen.ticket_promedio)}`
+                  : `de ${data.resumen.ventas} ventas en el período`
+              )}
             </Stat>
-            <Stat label="Facturado a clientes" value={money(data.resumen.total)}>
-              {nota(`de ${data.resumen.ventas} ventas en el período`)}
-            </Stat>
+            {conImportes && (
+              <Stat label="Facturado a clientes" value={money(data.resumen.total)}>
+                {nota(`de ${data.resumen.ventas} ventas en el período`)}
+              </Stat>
+            )}
             <Stat label="Frecuencia de compra" value={cadaCuanto(data.resumen.frecuencia_promedio_dias)}>
               {nota(`promedio de ${data.resumen.recurrentes} clientes que repitieron`)}
             </Stat>
@@ -165,7 +174,7 @@ export default function ClientesAnaliticas() {
             <>
               <section className="grid grid-cols-1 items-start gap-x-[18px] min-[1101px]:grid-cols-2">
                 <Seccion title="Medios de pago">
-                  <MediosDePago medios={data.medios_pago} />
+                  <MediosDePago medios={data.medios_pago} conImportes={conImportes} />
                 </Seccion>
                 <Seccion title="Productos que más piden los clientes">
                   <Table>
@@ -175,7 +184,7 @@ export default function ClientesAnaliticas() {
                         <TableHead className="text-right">Clientes</TableHead>
                         <TableHead className="text-right">Pedidos</TableHead>
                         <TableHead className="text-right">Cantidad</TableHead>
-                        <TableHead className="text-right">Total</TableHead>
+                        {conImportes && <TableHead className="text-right">Total</TableHead>}
                       </TableRow>
                     </TableHeader>
                     <TableBody>
@@ -185,7 +194,7 @@ export default function ClientesAnaliticas() {
                           <TableCell className="text-right tabular-nums">{p.clientes}</TableCell>
                           <TableCell className="text-right tabular-nums">{p.pedidos}</TableCell>
                           <TableCell className="text-right tabular-nums">{qty(p.qty, p.unit)}</TableCell>
-                          <TableCell className="text-right tabular-nums">{money(p.total)}</TableCell>
+                          {conImportes && <TableCell className="text-right tabular-nums">{money(p.total)}</TableCell>}
                         </TableRow>
                       ))}
                     </TableBody>
@@ -227,11 +236,13 @@ export default function ClientesAnaliticas() {
                   <label className="flex items-center gap-2">
                     <span className="text-xs whitespace-nowrap text-muted-foreground">Ordenar por</span>
                     <NativeSelect size="sm" value={orden} onChange={(e) => setOrden(e.target.value)}>
-                      {Object.entries(ORDENES).map(([key, o]) => (
-                        <NativeSelectOption key={key} value={key}>
-                          {o.label}
-                        </NativeSelectOption>
-                      ))}
+                      {Object.entries(ORDENES)
+                        .filter(([key]) => conImportes || key !== 'total')
+                        .map(([key, o]) => (
+                          <NativeSelectOption key={key} value={key}>
+                            {o.label}
+                          </NativeSelectOption>
+                        ))}
                     </NativeSelect>
                   </label>
                 }
@@ -241,8 +252,8 @@ export default function ClientesAnaliticas() {
                     <TableRow>
                       <TableHead>Cliente</TableHead>
                       <TableHead className="text-right">Pedidos</TableHead>
-                      <TableHead className="text-right">Total</TableHead>
-                      <TableHead className="text-right">Ticket prom.</TableHead>
+                      {conImportes && <TableHead className="text-right">Total</TableHead>}
+                      {conImportes && <TableHead className="text-right">Ticket prom.</TableHead>}
                       <TableHead>Frecuencia</TableHead>
                       <TableHead>Último pedido</TableHead>
                       <TableHead>Suele pagar con</TableHead>
@@ -261,8 +272,10 @@ export default function ClientesAnaliticas() {
                           )}
                         </TableCell>
                         <TableCell className="text-right tabular-nums">{c.pedidos}</TableCell>
-                        <TableCell className="text-right tabular-nums">{money(c.total)}</TableCell>
-                        <TableCell className="text-right tabular-nums">{money(c.ticket_promedio)}</TableCell>
+                        {conImportes && <TableCell className="text-right tabular-nums">{money(c.total)}</TableCell>}
+                        {conImportes && (
+                          <TableCell className="text-right tabular-nums">{money(c.ticket_promedio)}</TableCell>
+                        )}
                         <TableCell>{cadaCuanto(c.frecuencia_dias)}</TableCell>
                         <TableCell>{hace(c.dias_sin_comprar)}</TableCell>
                         <TableCell>{c.medio_preferido ? medio(c.medio_preferido) : '—'}</TableCell>

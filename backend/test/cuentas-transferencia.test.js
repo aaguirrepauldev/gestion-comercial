@@ -79,7 +79,7 @@ describe('cuentas para transferencias', () => {
   test('la caja separa las transferencias por cuenta', async () => {
     await sell({ cuenta_id: nacion.id });
     await sell({ cuenta_id: mp.id });
-    const { body } = await api.request('GET', libreria('/cash/current'), { token: vendedor });
+    const { body } = await api.request('GET', libreria('/cash/current'), { token: admin });
     const porCuenta = Object.fromEntries(body.transfers_by_account.map((t) => [t.cuenta_nombre, t.count]));
     assert.deepEqual(porCuenta, { 'Mercado Pago · negocio.mp': 2, 'Banco Nación · …5678': 1, 'Sin cuenta indicada': 1 });
   });

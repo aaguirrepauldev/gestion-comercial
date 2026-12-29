@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { db } from '../db.js';
-import { getOpenSession, sessionSummary } from './cash.js';
+import { getOpenSession, sessionSummary, summaryParaUsuario } from './cash.js';
 import { addDays, todayLocal } from '../time.js';
 
 const router = Router({ mergeParams: true });
@@ -57,7 +57,14 @@ router.get('/', (req, res) => {
     )
     .get(neg, module);
 
-  if (req.user.role !== 'admin') delete inventory.cost_value;
+  // El costo y los totales de ventas (del día, de los últimos 7 días, por producto) solo los ve un administrador;
+  // el vendedor ve la cantidad de operaciones y de unidades.
+  if (req.user.role !== 'admin') {
+    delete inventory.cost_value;
+    delete today.total;
+    for (const d of last7Days) delete d.total;
+    for (const p of topProducts) delete p.total;
+  }
 
   const open = getOpenSession(neg, module);
   res.json({
@@ -66,7 +73,7 @@ router.get('/', (req, res) => {
     topProducts,
     lowStock,
     inventory,
-    cash: open ? sessionSummary(open.id) : null,
+    cash: open ? summaryParaUsuario(sessionSummary(open.id), req.user) : null,
   });
 });
 

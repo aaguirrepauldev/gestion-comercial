@@ -91,14 +91,21 @@ export function sessionSummary(id) {
   };
 }
 
+// Los totales de ventas (lo cobrado por medio de pago, por cuenta y en total) solo los ve un administrador.
+// Al vendedor le queda lo que necesita para manejar y cerrar la caja: el efectivo esperado y cuántas ventas hubo.
+export function summaryParaUsuario(summary, user) {
+  if (!summary || user.role === 'admin') return summary;
+  const { sales_by_method, transfers_by_account, sales_total, cobros_anteriores, ...resto } = summary;
+  return { ...resto, cobros_anteriores: { count: cobros_anteriores.count } };
+}
+
 router.get('/current', (req, res) => {
   const session = getOpenSession(req.negocioId, req.params.module);
-  res.json(session ? sessionSummary(session.id) : null);
+  res.json(session ? summaryParaUsuario(sessionSummary(session.id), req.user) : null);
 });
 
 router.get('/history', (req, res) => {
-  res.json(
-    db
+  const cajas = db
       .prepare(
         `SELECT cs.*, uo.name AS opened_by_name, uc.name AS closed_by_name,
            (SELECT ROUND(COALESCE(SUM(total), 0), 2) FROM sales s
@@ -109,14 +116,15 @@ router.get('/history', (req, res) => {
          WHERE cs.negocio_id = ? AND cs.module = ? AND cs.status = 'cerrada'
          ORDER BY cs.id DESC LIMIT 100`
       )
-      .all(req.negocioId, req.params.module)
-  );
+      .all(req.negocioId, req.params.module);
+  if (req.user.role !== 'admin') for (const c of cajas) delete c.sales_total;
+  res.json(cajas);
 });
 
 router.get('/:id', (req, res) => {
   const summary = sessionSummary(Number(req.params.id));
   if (!summary || summary.negocio_id !== req.negocioId || summary.module !== req.params.module) throw new HttpError(404, 'Caja no encontrada');
-  res.json(summary);
+  res.json(summaryParaUsuario(summary, req.user));
 });
 
 router.post('/open', (req, res) => {
@@ -132,7 +140,7 @@ router.post('/open', (req, res) => {
        FROM cash_sessions WHERE negocio_id = ?1 AND module = ?2`
     )
     .run(req.negocioId, module, req.user.id, amount);
-  res.status(201).json(sessionSummary(Number(lastInsertRowid)));
+  res.status(201).json(summaryParaUsuario(sessionSummary(Number(lastInsertRowid)), req.user));
 });
 
 router.post('/movements', (req, res) => {
@@ -151,7 +159,7 @@ router.post('/movements', (req, res) => {
   db.prepare('INSERT INTO cash_movements (session_id, type, amount, description, user_id, created_at) VALUES (?, ?, ?, ?, ?, now_local())').run(
     session.id, type, amount, String(description).trim(), req.user.id
   );
-  res.status(201).json(sessionSummary(session.id));
+  res.status(201).json(summaryParaUsuario(sessionSummary(session.id), req.user));
 });
 
 router.post('/close', (req, res) => {
@@ -170,7 +178,7 @@ router.post('/close', (req, res) => {
     req.user.id, expected_cash, counted, round2(counted - expected_cash),
     String(req.body?.notes ?? '').trim() || null, session.id
   );
-  res.json(sessionSummary(session.id));
+  res.json(summaryParaUsuario(sessionSummary(session.id), req.user));
 });
 
 export default router;

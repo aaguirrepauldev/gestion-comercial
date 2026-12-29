@@ -14,7 +14,7 @@ const sell = (body = {}) =>
     body: { payment_method: 'efectivo', items: [{ product_id: CUADERNO, qty: 1 }], ...body },
   });
 const pagar = (id, body, token = vendedor) => api.request('POST', libreria(`/sales/${id}/pago`), { token, body });
-const caja = async () => (await api.request('GET', libreria('/cash/current'), { token: vendedor })).body;
+const caja = async () => (await api.request('GET', libreria('/cash/current'), { token: admin })).body;
 const pendientes = async () => (await api.request('GET', libreria('/sales/pendientes'), { token: vendedor })).body;
 const stock = async () =>
   (await api.request('GET', libreria('/products'), { token: vendedor })).body.find((p) => p.id === CUADERNO).stock;

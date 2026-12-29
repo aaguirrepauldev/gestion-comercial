@@ -159,8 +159,11 @@ describe('flujo de caja y ventas', () => {
     // 1000 inicial + 6000 en efectivo + 500 ingreso − 200 egreso (la venta anulada y la de débito no cuentan)
     assert.equal(caja.expected_cash, 7300);
     assert.equal(caja.sales_count, 2);
-    assert.equal(caja.sales_total, 11400);
     assert.equal(caja.cancelled_count, 1);
+    // El total cobrado solo lo ve el admin.
+    assert.equal(caja.sales_total, undefined);
+    const { body: cajaAdmin } = await api.request('GET', avicola('/cash/current'), { token: admin });
+    assert.equal(cajaAdmin.sales_total, 11400);
   });
 
   test('cierra la caja y calcula la diferencia', async () => {

@@ -117,7 +117,7 @@ router.get('/analiticas', (req, res) => {
     )
     .all(...args);
 
-  res.json({
+  const data = {
     periodo: { dias, desde, hasta: hoy },
     resumen: {
       clientes: clientes.length,
@@ -136,7 +136,19 @@ router.get('/analiticas', (req, res) => {
     medios_pago: porMedio(medios),
     productos,
     clientes,
-  });
+  };
+  // Lo facturado (en total, por medio de pago, por producto y por cliente) solo lo ve un administrador:
+  // sumado daría el total de ventas. Al vendedor le quedan las cantidades y la frecuencia de compra.
+  if (req.user.role !== 'admin') {
+    delete data.resumen.total;
+    delete data.resumen.ticket_promedio;
+    for (const fila of [...data.medios_pago, ...data.productos]) delete fila.total;
+    for (const c of data.clientes) {
+      delete c.total;
+      delete c.ticket_promedio;
+    }
+  }
+  res.json(data);
 });
 
 router.get('/:id/analiticas', (req, res) => {

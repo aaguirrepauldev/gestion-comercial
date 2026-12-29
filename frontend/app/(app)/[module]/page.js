@@ -15,7 +15,7 @@ import { Stat, Stats } from '@/components/Stats';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 
 // Inicio del rubro. Los administradores ven además el histórico de ventas (día, semana, mes) como tablero;
-// los vendedores ven el resumen del día y los últimos 7 días.
+// los vendedores ven el resumen del día y los últimos 7 días, sin los totales en pesos (solo los ve un admin).
 export default function DashboardPage() {
   const { module } = useParams();
   const { user } = useAuth();
@@ -32,9 +32,15 @@ export default function DashboardPage() {
       <PageHeader title={`${MODULES[module].icon} ${MODULES[module].name}`} />
 
       <Stats>
-        <Stat label="Ventas de hoy" value={money(data.today.total)}>
-          {nota(`${data.today.count} operaciones`)}
-        </Stat>
+        {esAdmin ? (
+          <Stat label="Ventas de hoy" value={money(data.today.total)}>
+            {nota(`${data.today.count} operaciones`)}
+          </Stat>
+        ) : (
+          <Stat label="Ventas de hoy" value={data.today.count}>
+            {nota('operaciones')}
+          </Stat>
+        )}
         {data.cash ? (
           <Stat label="Caja" value={<span className="text-ok">Abierta</span>}>
             {nota(`Efectivo esperado ${money(data.cash.expected_cash)}`)}
@@ -78,7 +84,6 @@ export default function DashboardPage() {
                 <TableRow>
                   <TableHead>Día</TableHead>
                   <TableHead className="text-right">Operaciones</TableHead>
-                  <TableHead className="text-right">Total</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -86,7 +91,6 @@ export default function DashboardPage() {
                   <TableRow key={d.day}>
                     <TableCell>{shortDay(d.day)}</TableCell>
                     <TableCell className="text-right tabular-nums">{d.count}</TableCell>
-                    <TableCell className="text-right tabular-nums">{money(d.total)}</TableCell>
                   </TableRow>
                 ))}
               </TableBody>
@@ -104,7 +108,7 @@ export default function DashboardPage() {
                   <TableRow key={p.name}>
                     <TableCell className="whitespace-normal">{p.name}</TableCell>
                     <TableCell className="text-right tabular-nums">{qty(p.qty, p.unit)}</TableCell>
-                    <TableCell className="text-right tabular-nums">{money(p.total)}</TableCell>
+                    {esAdmin && <TableCell className="text-right tabular-nums">{money(p.total)}</TableCell>}
                   </TableRow>
                 ))}
               </TableBody>

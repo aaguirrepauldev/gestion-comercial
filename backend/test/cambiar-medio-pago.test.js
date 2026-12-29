@@ -14,7 +14,7 @@ const sell = (body = {}) =>
   });
 const changePayment = (id, body, token = admin) =>
   api.request('PUT', libreria(`/sales/${id}/payment`), { token, body });
-const caja = async () => (await api.request('GET', libreria('/cash/current'), { token: vendedor })).body;
+const caja = async () => (await api.request('GET', libreria('/cash/current'), { token: admin })).body;
 const byMethod = (summary) => Object.fromEntries(summary.sales_by_method.map((m) => [m.payment_method, m.count]));
 
 before(async () => {

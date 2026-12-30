@@ -488,4 +488,22 @@ export const migrations = [
       `);
     },
   },
+  {
+    // Correcciones de una caja ya cerrada (solo las hace un admin): monto inicial, efectivo contado u
+    // observaciones. Guarda el valor anterior y el nuevo, quién lo cambió y cuándo, para que quede el rastro.
+    name: 'historial de cambios de cajas cerradas',
+    up: (db) =>
+      db.exec(`
+      CREATE TABLE cash_session_changes (
+        id          INTEGER PRIMARY KEY AUTOINCREMENT,
+        session_id  INTEGER NOT NULL REFERENCES cash_sessions(id),
+        field       TEXT NOT NULL CHECK (field IN ('opening_amount','counted_cash','notes')),
+        from_value  TEXT,
+        to_value    TEXT,
+        user_id     INTEGER NOT NULL REFERENCES users(id),
+        created_at  TEXT NOT NULL
+      );
+      CREATE INDEX ix_cash_session_changes_session ON cash_session_changes(session_id);
+      `),
+  },
 ];

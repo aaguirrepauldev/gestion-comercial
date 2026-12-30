@@ -1,5 +1,6 @@
 import { Router } from 'express';
-import { db } from '../db.js';
+import { db, tx } from '../db.js';
+import { requireAdmin } from '../auth.js';
 import { HttpError, round2, toNumber } from '../util.js';
 
 const router = Router({ mergeParams: true });
@@ -65,6 +66,12 @@ export function sessionSummary(id) {
        JOIN users u ON u.id = m.user_id WHERE m.session_id = ? ORDER BY m.id`
     )
     .all(id);
+  const changes = db
+    .prepare(
+      `SELECT c.*, u.name AS user_name FROM cash_session_changes c
+       JOIN users u ON u.id = c.user_id WHERE c.session_id = ? ORDER BY c.id`
+    )
+    .all(id);
 
   const sum = (rows, pick) => round2(rows.reduce((acc, r) => acc + pick(r), 0));
   const cashSales = sum(salesByMethod.filter((s) => s.payment_method === 'efectivo'), (s) => s.total);
@@ -84,6 +91,7 @@ export function sessionSummary(id) {
     ingresos,
     egresos,
     movements,
+    changes,
     expected_cash:
       session.status === 'cerrada'
         ? session.expected_cash
@@ -125,6 +133,48 @@ router.get('/:id', (req, res) => {
   const summary = sessionSummary(Number(req.params.id));
   if (!summary || summary.negocio_id !== req.negocioId || summary.module !== req.params.module) throw new HttpError(404, 'Caja no encontrada');
   res.json(summaryParaUsuario(summary, req.user));
+});
+
+// Corrige los valores de una caja ya cerrada: monto inicial, efectivo contado y observaciones. Solo un admin
+// puede hacerlo (el vendedor no modifica una caja cerrada de ninguna forma). Al cambiar el monto inicial se
+// corre el efectivo esperado en la misma cantidad, y la diferencia se recalcula. Cada cambio queda registrado.
+router.put('/:id', requireAdmin, (req, res) => {
+  const session = db
+    .prepare('SELECT * FROM cash_sessions WHERE id = ? AND negocio_id = ? AND module = ?')
+    .get(Number(req.params.id), req.negocioId, req.params.module);
+  if (!session) throw new HttpError(404, 'Caja no encontrada');
+  if (session.status !== 'cerrada') throw new HttpError(409, 'La caja está abierta: los valores se corrigen una vez cerrada');
+
+  const body = req.body ?? {};
+  const next = { opening_amount: session.opening_amount, counted_cash: session.counted_cash, notes: session.notes };
+  if (body.opening_amount !== undefined) {
+    next.opening_amount = round2(toNumber(body.opening_amount, 'Monto inicial'));
+    if (next.opening_amount < 0) throw new HttpError(400, 'El monto inicial no puede ser negativo');
+  }
+  if (body.counted_cash !== undefined) {
+    next.counted_cash = round2(toNumber(body.counted_cash, 'Efectivo contado'));
+    if (next.counted_cash < 0) throw new HttpError(400, 'El efectivo contado no puede ser negativo');
+  }
+  if (body.notes !== undefined) next.notes = String(body.notes ?? '').trim() || null;
+
+  const changed = Object.keys(next).filter((f) => next[f] !== session[f]);
+  if (changed.length === 0) throw new HttpError(400, 'No hay cambios para guardar');
+
+  const expected = round2(session.expected_cash + (next.opening_amount - session.opening_amount));
+  const insert = db.prepare(
+    `INSERT INTO cash_session_changes (session_id, field, from_value, to_value, user_id, created_at)
+     VALUES (?, ?, ?, ?, ?, now_local())`
+  );
+  tx(() => {
+    for (const f of changed) {
+      insert.run(session.id, f, session[f] === null ? null : String(session[f]), next[f] === null ? null : String(next[f]), req.user.id);
+    }
+    db.prepare(
+      `UPDATE cash_sessions SET opening_amount = ?, counted_cash = ?, notes = ?, expected_cash = ?, difference = ?
+       WHERE id = ?`
+    ).run(next.opening_amount, next.counted_cash, next.notes, expected, round2(next.counted_cash - expected), session.id);
+  });
+  res.json(summaryParaUsuario(sessionSummary(session.id), req.user));
 });
 
 router.post('/open', (req, res) => {

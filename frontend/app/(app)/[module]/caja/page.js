@@ -88,7 +88,18 @@ export default function CajaPage() {
         )}
       </Seccion>
 
-      {detail && <SessionDetail module={module} session={detail} onClose={() => setDetail(null)} />}
+      {detail && (
+        <SessionDetail
+          module={module}
+          session={detail}
+          esAdmin={esAdmin}
+          onChanged={(updated) => {
+            setDetail(updated);
+            history.reload();
+          }}
+          onClose={() => setDetail(null)}
+        />
+      )}
     </>
   );
 }
@@ -354,8 +365,9 @@ function OpenSession({ module, session, onChange }) {
   );
 }
 
-function SessionDetail({ module, session, onClose }) {
+function SessionDetail({ module, session, esAdmin, onChanged, onClose }) {
   const sales = useLoad(() => moduleApi(module, `/sales?session_id=${session.id}`), [module, session.id]);
+  const [editando, setEditando] = useState(false);
   return (
     <Modal
       title={`Caja #${session.numero}`}
@@ -371,6 +383,26 @@ function SessionDetail({ module, session, onClose }) {
             Diferencia
           </Fila>
           {session.notes && <p className="mt-2 text-xs">Obs.: {session.notes}</p>}
+          {/* Solo un administrador corrige una caja cerrada (el servidor lo valida igual). */}
+          {esAdmin &&
+            (editando ? (
+              <CorregirCaja
+                module={module}
+                session={session}
+                onSaved={(updated) => {
+                  setEditando(false);
+                  onChanged(updated);
+                }}
+                onCancel={() => setEditando(false)}
+              />
+            ) : (
+              <div className="mt-3">
+                <Button variant="outline" size="sm" onClick={() => setEditando(true)}>
+                  Corregir valores
+                </Button>
+              </div>
+            ))}
+          <CambiosCaja changes={session.changes} />
         </div>
         <div className="min-w-0">
           <Subtitulo className="mt-0">Movimientos de efectivo</Subtitulo>
@@ -380,5 +412,94 @@ function SessionDetail({ module, session, onClose }) {
         </div>
       </div>
     </Modal>
+  );
+}
+
+const CAMPOS_CAJA = { opening_amount: 'Monto inicial', counted_cash: 'Efectivo contado', notes: 'Observaciones' };
+
+function valorCambio(field, value) {
+  if (value === null || value === '') return '—';
+  return field === 'notes' ? value : money(Number(value));
+}
+
+function CambiosCaja({ changes }) {
+  if (!changes?.length) return null;
+  return (
+    <>
+      <Subtitulo>Correcciones</Subtitulo>
+      <ul className="flex flex-col gap-1 text-xs">
+        {changes.map((c) => (
+          <li key={c.id}>
+            <span className="text-muted-foreground">{dateTime(c.created_at)} · {c.user_name}:</span>{' '}
+            {CAMPOS_CAJA[c.field]} {valorCambio(c.field, c.from_value)} → {valorCambio(c.field, c.to_value)}
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+}
+
+function CorregirCaja({ module, session, onSaved, onCancel }) {
+  const [form, setForm] = useState({
+    opening_amount: String(session.opening_amount),
+    counted_cash: String(session.counted_cash),
+    notes: session.notes ?? '',
+  });
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  // Cambiar el monto inicial corre el efectivo esperado en la misma cantidad.
+  const expected = session.expected_cash + (Number(form.opening_amount) - session.opening_amount);
+  const diff = Math.round((Number(form.counted_cash) - expected) * 100) / 100;
+
+  async function save(e) {
+    e.preventDefault();
+    setBusy(true);
+    setError('');
+    try {
+      onSaved(await moduleApi(module, `/cash/${session.id}`, { method: 'PUT', body: form }));
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form className="mt-4 grid grid-cols-1 gap-3 border-t pt-3 sm:grid-cols-2" onSubmit={save}>
+      <h3 className="text-sm font-semibold sm:col-span-2">Corregir valores de la caja</h3>
+      <Campo label="Monto inicial">
+        <Input
+          type="number"
+          step="0.01"
+          min="0"
+          value={form.opening_amount}
+          onChange={(e) => setForm({ ...form, opening_amount: e.target.value })}
+          required
+        />
+      </Campo>
+      <Campo label="Efectivo contado">
+        <Input
+          type="number"
+          step="0.01"
+          min="0"
+          value={form.counted_cash}
+          onChange={(e) => setForm({ ...form, counted_cash: e.target.value })}
+          required
+        />
+      </Campo>
+      <Campo label="Observaciones" className="sm:col-span-2">
+        <Input value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} />
+      </Campo>
+      <p className="text-xs text-muted-foreground sm:col-span-2">
+        Esperado: {money(expected)} · Diferencia: <span className={diffClass(diff)}>{money(diff)}</span>
+      </p>
+      {error && <Aviso tone="error" className="sm:col-span-2">{error}</Aviso>}
+      <FormActions className="sm:col-span-2">
+        <Button type="button" variant="ghost" onClick={onCancel}>
+          Cancelar
+        </Button>
+        <Button disabled={busy}>Guardar cambios</Button>
+      </FormActions>
+    </form>
   );
 }
